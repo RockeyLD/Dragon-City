@@ -1,46 +1,29 @@
-# 龙栖城 · Dragon City
+# Dragon City
+[![en](https://img.shields.io/badge/docs-English-blue.svg)](README.md)
+[![zh-CN](https://img.shields.io/badge/docs-%E4%B8%AD%E6%96%87-red.svg)](README.zh-CN.md)
 
-**一座城，一群龙，一百年。**
+A single-file Three.js city-ecology sandbox — one city, a herd of dragons, one hundred years. Play mayor from 1926 to 2026: grow GDP while keeping the dragon grove and water clean enough to keep the dragons around. Economy, ecology and balance all pull against each other; no perfect answer, only trade-offs.
 
-一个单文件 Three.js 城市生态沙盒：在 1926—2026 年的一百年里，你扮演市长，一边把 GDP 做上去，一边守住龙栖林和水质，留住龙群。经济、生态、平衡三条线互相拉扯，没有标准答案，只有代价。
+Play online: [https://rockeyld.github.io/Dragon-City/](https://rockeyld.github.io/Dragon-City/)
 
-- 🎮 **在线游玩**：https://rockeyld.github.io/Dragon-City/
-- 📦 **单文件**：`index.html`（Three.js 及全部素材已内联，无外部依赖）
+---
 
-## 玩法速览
+## How to Play
+- Build on empty plots; each kind of building can be built only once per city (demolish to rebuild).
+- City tier depends only on GDP: Tier 2 ≥ 200, Tier 1 ≥ 500 (×100M). Stay in Tier 3 for 10 straight years with GDP under 150 and you're replaced.
+- Dragon Grove, Reed Marsh and Drinking Lake protect the dragons; workshops, brick kilns and tanneries harm them — the farther from the Dragon Grove, the less harm.
+- Ratings every 5 years; the term ends in 2026 with a final report and a shareable stats card.
+- Chinese / English UI, light / dark themes, and a post-game Watch Mode (time keeps running; building, pausing and saving are locked).
+- Single file: `index.html` (Three.js and all assets inlined, no external dependencies). Saves live in browser localStorage per address.
 
-- 在空地（灰色旧楼、历史街区之外的地块）上建造建筑，**每种建筑全城限建一座**，拆掉后才能另建。
-- **经济（GDP）决定城市等级**：二线 ≥ 200 亿、一线 ≥ 500 亿；连续 10 年停在三线且 GDP 不足 150 亿，会被调离岗位。
-- **龙栖林、芦苇荡、饮水湖**护住龙群；工坊、砖窑、皮革坊等产业伤龙——离龙栖林越远，伤害越小。
-- 每 5 年一次评级，2026 年任期结束结算。
-- 支持中文 / 英文、深色 / 浅色主题，以及结束后的「观景模式」。
+## Credits
+- Inspired by **Richard**'s interactive work *Seagrass Decline Simulation: A City's Choice* — https://r1827-beep.github.io/seagrass-city/
+- Dragon asset: Dragon Studio
+- Engine: [Three.js](https://threejs.org/)
 
-## 灵感来源 / Credits
-
-- 整个龙栖城的灵感，来自 **Richard** 的互动作品：
-  **《海草床退化模拟：一座城市的选择》**（Seagrass Decline Simulation: A City's Choice）
-  原作可在此游玩：https://r1827-beep.github.io/seagrass-city/
-- 龙形素材：Dragon Studio
-- 引擎：[Three.js](https://threejs.org/)
-
-## 开发与构建
-
-源码在 `src/`，其余为构建产物。
-
-```
-src/
-  app.js          游戏逻辑（可读源码）
-  page.html       页面结构与样式
-  build.py        把 three.js / 素材 / app.js 内联成单文件 index.html
-  rebuild.sh      一键构建并部署到 ../index.html
-  three.min.js
-  banner.txt      标题 logo SVG
-  dragon*.* / cat*.*  龙与毛毛虫模型素材
-```
+## Development
+Source is in `src/`; `index.html` is the build output.
 
 ```bash
-# 校验语法 + 构建 + 部署到仓库根目录的 index.html
-bash src/rebuild.sh
+bash src/rebuild.sh   # syntax check + inline build + deploy to ../index.html
 ```
-
-> 直接在浏览器打开 `index.html` 即可运行；存档保存在浏览器 localStorage，换地址不会共享。
