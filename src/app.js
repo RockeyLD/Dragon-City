@@ -1010,11 +1010,19 @@ function makeBuilding(fac, gx, gy, progress){
   const bbTop = new THREE.Box3().setFromObject(grp);
   grp.userData.topH = isFinite(bbTop.max.y) ? bbTop.max.y : ((b.h || 4) + 1.5);
   grp.userData.ao = aoD;
-  /* 施工中：从地面开始长，由 applyGrow/updateGrowth 驱动（不透明、平滑） */
+  /* 施工中：从地面开始长，由 applyGrow/updateGrowth 驱动；半透明表示「还没盖好」 */
   if(progress < 1){
     const sy0 = Math.max(.02, progress);
     grp.scale.y = sy0;
     aoD.position.y = .055 / sy0;
+    grp.traverse(o => {
+      if(o.isMesh && o.material && o.material.transparent === false){
+        o.material = o.material.clone();
+        o.material.opacity = .56;
+        o.material.transparent = true;
+        o.userData.tmpMat = true;
+      }
+    });
   }
   return grp;
 }
@@ -1079,7 +1087,7 @@ function makeCrane(seed){
   g.userData.hookY = hook.position.y;
   g.userData.mastH = mastH;
   g.userData.seed = seed || 0;
-  g.scale.setScalar(.42);
+  g.scale.setScalar(.5);
   return g;
 }
 
@@ -1107,6 +1115,7 @@ function clearCity(){
       if(o.isMesh && o.geometry && !(o.geometry.userData && o.geometry.userData.shared) &&
          o.geometry !== GEO.box && o.geometry !== GEO.cyl &&
          o.geometry !== GEO.cone && o.geometry !== GEO.sph) o.geometry.dispose();
+      if(o.isMesh && o.userData.tmpMat && o.material) o.material.dispose();
     });
   }
   /* 烟团挂在 scene 上，不跟着 cityGroup 走：清城时必须逐个摘掉，否则上一局的烟会冻在半空 */
@@ -1156,6 +1165,7 @@ function rebuildCity(){
     c.position.set(wx(b.gx), 0, wz(b.gy));
     c.rotation.y = hash2(b.gx, b.gy, 9)*Math.PI*2;
     c.userData.baseRot = c.rotation.y;
+    c.position.y = Math.max(0, topAt(b.gx, b.gy) - 1.2);
     cityGroup.add(c);
     craneObjs.set(b.gx+","+b.gy, c);
   }
@@ -1198,11 +1208,16 @@ function updateCranes(t){
     const u = c.userData;
     if(!u || u.baseRot == null) continue;
     const sd = u.seed || 0;
-    const sw = Math.sin(t*.42 + sd*.7);
-    c.rotation.y = u.baseRot + sw*1.05;
+    const sw = Math.sin(t*.7 + sd*.7);
+    c.rotation.y = u.baseRot + sw*1.3;
+    /* 塔吊骑在施工中的楼顶：楼长高它就跟着升，别被大楼吞掉看不见 */
+    if(u.cell){
+      const bh = topAt(u.cell[0], u.cell[1]);
+      c.position.y = Math.max(0, bh - 1.2);
+    }
     if(u.hook){
-      u.hook.position.y = (u.hookY || 10) + Math.sin(t*1.15 + sd)*1.45;
-      u.hook.position.x = 3.5 + sw*.75;
+      u.hook.position.y = (u.hookY || 10) + Math.sin(t*1.6 + sd)*1.9;
+      u.hook.position.x = 3.5 + sw*.9;
     }
   }
 }
@@ -3584,8 +3599,18 @@ function renderFeed(){
         const i0 = S.msgs.indexOf(m);
         if(builtOne(m.fac)){
           if(i0>=0) S.msgs.splice(i0,1);
+          if(m.sug) delete S.suggested[m.sug];
           renderFeed();
           toast(tr("无法建造","Can't build"), tr(`每种建筑只能建一座 · 已有「${fName(fd(m.fac))}」`,`Only one of each building — you already have ${fName(fd(m.fac))}`), "bad");
+          return;
+        }
+        /* 钱不够就留着这条建议：攒够了再点一次，别让玩家白白错过 */
+        const d0 = fd(m.fac), deal0 = m.sug ? sugDeal(d0) : null;
+        const price0 = deal0 ? deal0.cost : d0.cost;
+        if(S.budget < price0){
+          toast(tr("财政不足 · 建议已保留","Funds short · proposal kept"),
+            tr(`还差 ¥${Math.ceil(price0-S.budget)} 亿，攒够了再点这条建议`,`Short by ¥${Math.ceil(price0-S.budget)} ×100M — save up and tap this proposal again`), "bad");
+          renderFeed();
           return;
         }
         closePanel();                        // 先关面板（它会清掉待选址状态），再挂上新的
@@ -3595,9 +3620,10 @@ function renderFeed(){
         toast(tr("请选择位置","Choose a location"),
           tr(`在地图上点一块空地放置「${fName(fd(m.fac))}」`, `Click an empty plot on the map to place ${fName(fd(m.fac))}`)
           + (deal ? tr(` · 部门补贴：¥${deal.cost} 亿 / ${deal.years} 年`, ` · Dept. deal: ¥${deal.cost} ×100M / ${deal.years} yr`) : ""), "good");
-        const i = S.msgs.indexOf(m); if(i>=0) S.msgs.splice(i,1);
+        /* 消息留到真正开工（doBuild 成功）再删；中途取消选址也还能再点 */
       } else {
         const i = S.msgs.indexOf(m); if(i>=0) S.msgs.splice(i,1);
+        if(m.sug) delete S.suggested[m.sug];   // 搁置＝退回建议，以后还能再提
       }
       renderFeed();
     };
@@ -3766,6 +3792,10 @@ function doBuild(id, gx, gy, sugId){
   }
   S.budget -= cost;
   S.building.push({type:id, gx, gy, p:years, dur:years, adv:deal ? 1 : 0, sug:deal ? sugId : null});
+  if(sugId){
+    const mi = S.msgs.findIndex(x=>x.sug===sugId);
+    if(mi>=0) S.msgs.splice(mi,1);
+  }
   rebuildCity();
   closePanel();
   /* 立刻告诉玩家这东西到底动了什么 */
@@ -4150,6 +4180,7 @@ function pressureEvent(){
 function suggestion(){
   const pool = DATA.suggestions.filter(s=>{
     if(s.minYear > S.year || (s.minGDP && S.gdp < s.minGDP)) return false;
+    if(S.suggested[s.id] && !S.msgs.some(m=>m.sug===s.id)) delete S.suggested[s.id];
     if(S.suggested[s.id] || builtOne(s.facility)) return false;
     if(s.trigger && !s.trigger()) return false;
     return reqOk(fd(s.facility));
