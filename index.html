@@ -772,6 +772,7 @@ html[data-theme="light"] #intro .banner{background:linear-gradient(135deg,#eaf7f
     <li><b>种林、修湖、铺芦荡护龙</b>，龙群才会回来。每 5 年评一次级，2026 年结算。</li>
     <li><b>别想一次搞定</b>：城一大，林水自己就退；龙群越旺吃得越多。每年都要投护林，不然 1951 年后就开始塌。</li>
     <li><b>GDP 决定城市等级</b>：二线 ≥ 200 亿、一线 ≥ 500 亿。<b>连续 10 年停在三线且 GDP 不足 150，上级直接调离</b>——光护林不做产业同样会丢官。</li>
+    <li><b>部门建议值得听</b>：点开简报里的部门公文，按「选址建造」采纳，部门会共同出资——造价补贴 15%、工期缩短 35%；建成后这栋楼带「部门扶持」，正向效果（收益、净水、护林）+20%（伤龙、污染等负面效果不变）。自己直接建要付全价，也没有扶持。</li>
   </ol>
   <div class="why" data-i18n="helpWhy">只看三个数：<b style="color:var(--c2)">龙群</b>是结果，<b style="color:var(--up)">龙栖林</b>是原因，<b style="color:var(--gold)">经济</b>是代价。<br>
     <b>钱一直紧</b>：每栋楼每年都在烧维护费，年份越往后越贵，而且每种建筑全城只能建一座——选址要一次想清楚；收入只跟着 GDP 和龙群走，不建新产业就撑不住。<br>
@@ -1044,7 +1045,8 @@ const STATIC_EN = {
     <li><b>Workshops, brick kilns and tanneries harm Long Dragons</b> — the farther from the Long Dragon Grove, the smaller the harm; move them out of town and the Long Dragons can tolerate them.</li>
     <li><b>Plant groves, dig lakes and lay reed marshes to protect the Long Dragons</b>, and they will come back. A rating every 5 years, final settlement in 2026.</li>
     <li><b>Don't expect one fix to last</b>: the bigger the city, the more the grove and water recede on their own; the more Long Dragons thrive, the more they consume. Invest in conservation every year, or things start collapsing after 1951.</li>
-    <li><b>GDP decides your city tier</b>: Tier 2 ≥ 200 ×100M, Tier 1 ≥ 500 ×100M. <b>Stay in Tier 3 for 10 years in a row with GDP below 150, and your superiors will transfer you out</b> — protecting the grove without growing industry loses your job all the same.</li>`,
+    <li><b>GDP decides your city tier</b>: Tier 2 ≥ 200 ×100M, Tier 1 ≥ 500 ×100M. <b>Stay in Tier 3 for 10 years in a row with GDP below 150, and your superiors will transfer you out</b> — protecting the grove without growing industry loses your job all the same.</li>
+    <li><b>Department proposals pay off</b>: open an official notice in the City Brief and accept it with “Pick a plot” — the department chips in, covering 15% of the cost and cutting build time by 35%; once finished the building carries “Dept. support”, raising its positive effects (income, water cleanup, grove restoration) by +20% (harm to Long Dragons, pollution and other negative effects stay as they are). Build it yourself and you pay full price with no support.</li>`,
   helpWhy: `Only three numbers matter: <b style="color:var(--c2)">Long Dragons</b> is the result, <b style="color:var(--up)">Long Dragon Grove</b> is the cause, <b style="color:var(--gold)">Economy</b> is the price.<br>
     <b>Money is always tight</b>: every building burns upkeep each year, more expensive as the years pass, and each building can only be built once — so choose its plot carefully; income only follows GDP and Long Dragons, so without new industry you can't keep up.<br>
     <b>The grove keeps receding</b>: the bigger the city and the more Long Dragons, the faster forest land and water quality fall each year. Planting once won't last a lifetime — you have to keep tending it.<br>
@@ -1317,6 +1319,17 @@ const BAL = {
   stallY:  10,       // 三线连续滞留年限（且 GDP < stallGdp → 直接调离）
   stallGdp:150
 };
+/* 部门建议的扶持条款：从简报点「选址建造」采纳才有 */
+const SUG_DISCOUNT = .15;   // 部门补贴：造价 −15%
+const SUG_TIME = .65;       // 部门协调：工期 ×0.65
+const SUG_ADV = 1.2;        // 部门扶持：建成后正向效果 +20%（负面不变）
+function sugDeal(d){
+  return {
+    cost: Math.max(0, Math.round(d.cost*(1 - SUG_DISCOUNT))),
+    years: Math.max(.2, Math.round(d.years*SUG_TIME*10)/10),
+    adv: SUG_ADV
+  };
+}
 const UPV = BAL.upv;
 DATA.facilities.forEach(f => { f.up = Math.round(f.cost*UPV); });
 
@@ -1366,7 +1379,7 @@ function fresh(){ return {
   ...DATA.init,
   facilities:[], building:[], boosts:[], history:[], histAcc:0, cleared:[],
   level:3, title:null, reviewIdx:0, best:0,
-  decisions:[], suggested:{}, news:{},
+  decisions:[], suggested:{}, adopted:{}, news:{},
   zeroYears:0, lowYears:0, lowStreak:0, fired:false, ecoOver:false, over:false, watch:false,
   dc:{}, netY:0, incomeY:0, upkeepY:0, press:0, lastPress:0,
   msgYear:0, lastReport:DATA.startYear, msgs:[]
@@ -1374,6 +1387,7 @@ function fresh(){ return {
 let S = null;
 let sel = null;          // 选中地块 {gx,gy}
 let pendingFac = null;   // 等待选址的设施 id
+let pendingSug = null;   // 部门建议 id：走「选址建造」进来时挂上，享受补贴与扶持
 let panelTab = "economic";
 
 function save(){
@@ -1757,6 +1771,11 @@ function makeBuilding(fac, gx, gy, progress){
     grp.add(makeTree(-W*.22, 0, -D*.18, 1.0, seed));
     grp.add(makeTree(W*.24, 0, D*.2, .82, seed+3));
     grp.add(makeTree(W*.05, 0, -D*.34, .7, seed+7));
+    grp.updateMatrixWorld(true);
+    const bbG = new THREE.Box3().setFromObject(grp);
+    grp.userData.topH = isFinite(bbG.max.y) ? bbG.max.y : 3.2;
+    grp.userData.ao = null;
+    if(progress < 1) grp.scale.y = Math.max(.02, progress);
     return grp;
   }
 
@@ -1767,7 +1786,8 @@ function makeBuilding(fac, gx, gy, progress){
   /* 基座 */
   /* 基座：宽度封顶在一格内（含旋转余量），避免邻格基座顶面共面闪烁 */
   grp.add(boxMesh(MAT.dark, Math.min(W*1.08, T*.92), .5, Math.min(D*1.08, T*.92), 0, .25, 0));
-  grp.add(aoDecal(Math.min(W*1.5, T*.98), Math.min(D*1.5, T*.98)));
+  const aoD = aoDecal(Math.min(W*1.5, T*.98), Math.min(D*1.5, T*.98));
+  grp.add(aoD);
 
   /* 屋顶 */
   switch(b.roof){
@@ -1926,10 +1946,16 @@ function makeBuilding(fac, gx, gy, progress){
     }
   }
 
-  /* 施工中：只露出已建部分 */
+  /* 实用高度：取真实包围盒（供生长动画/龙群飞行避开最高点） */
+  grp.updateMatrixWorld(true);
+  const bbTop = new THREE.Box3().setFromObject(grp);
+  grp.userData.topH = isFinite(bbTop.max.y) ? bbTop.max.y : ((b.h || 4) + 1.5);
+  grp.userData.ao = aoD;
+  /* 施工中：从地面开始长，由 applyGrow/updateGrowth 驱动（不透明、平滑） */
   if(progress < 1){
-    grp.scale.y = Math.max(0.02, progress);
-    grp.traverse(o => { if(o.isMesh && o.material && o.material.transparent === false){ o.material = o.material.clone(); o.material.opacity = .55; o.material.transparent = true; } });
+    const sy0 = Math.max(.02, progress);
+    grp.scale.y = sy0;
+    aoD.position.y = .055 / sy0;
   }
   return grp;
 }
@@ -1991,6 +2017,9 @@ function makeCrane(seed){
   hook.scale.set(.3, .9, .3); hook.position.set(4.0, mastH-2.4, 0);
   g.add(hook);
   g.userData.jib = jib; g.userData.hook = hook;
+  g.userData.hookY = hook.position.y;
+  g.userData.mastH = mastH;
+  g.userData.seed = seed || 0;
   g.scale.setScalar(.42);
   return g;
 }
@@ -2016,7 +2045,8 @@ function clearCity(){
   while(cityGroup.children.length){
     const c = cityGroup.children.pop();
     c.traverse(o => {
-      if(o.isMesh && o.geometry && o.geometry !== GEO.box && o.geometry !== GEO.cyl &&
+      if(o.isMesh && o.geometry && !(o.geometry.userData && o.geometry.userData.shared) &&
+         o.geometry !== GEO.box && o.geometry !== GEO.cyl &&
          o.geometry !== GEO.cone && o.geometry !== GEO.sph) o.geometry.dispose();
     });
   }
@@ -2041,29 +2071,81 @@ function rebuildCity(){
     g.rotation.y = (hash2(f.gx,f.gy,5) - .5) * .12;
     cityGroup.add(g);
     structs.set(f.gx+","+f.gy, g);
-    markTop(f.gx, f.gy, (d.b.h||0) + (d.b.roof==="antenna"?2.6:1.2));
+    markTop(f.gx, f.gy, g.userData.topH || ((d.b.h||0) + 1.2));
     if(g.userData.chimneys) for(const c of g.userData.chimneys){
       smokePuffs.push({src:c, g, t:Math.random()*3, obj:makePuff(g)});
     }
   }
   for(const b of S.building){
     const d = fd(b.type); if(!d) continue;
-    const p = cl(1 - b.p/(d.years||1), .08, 1);
+    const total = (b.dur || d.years || 1);
+    const p = cl(1 - b.p/total, .02, 1);
     const g = makeBuilding(d, b.gx, b.gy, p);
     g.position.set(wx(b.gx), 0, wz(b.gy));
+    g.rotation.y = (hash2(b.gx, b.gy, 5) - .5) * .12;
+    g.userData.grow = p;
     cityGroup.add(g);
     structs.set(b.gx+","+b.gy, g);
-    markTop(b.gx, b.gy, (d.b.h||0)*p + 1.0);
+    const sy = Math.max(.02, growEase(p));
+    applyGrow(g, sy, b.gx, b.gy, g.userData.topH || ((d.b.h||0) + 2));
+    /* 施工中的烟囱类设施：盖到一定高度就开始冒烟 */
+    if(g.userData.chimneys && p > .3){
+      for(const c of g.userData.chimneys) smokePuffs.push({src:c, g, t:Math.random()*3, obj:makePuff(g)});
+    }
     const c = makeCrane(b.gx*17+b.gy);
     c.userData.cell = [b.gx, b.gy];
     c.position.set(wx(b.gx), 0, wz(b.gy));
     c.rotation.y = hash2(b.gx, b.gy, 9)*Math.PI*2;
+    c.userData.baseRot = c.rotation.y;
     cityGroup.add(c);
     craneObjs.set(b.gx+","+b.gy, c);
   }
   addOldTown();
   landDirty = true;
   if(typeof refreshPlotParticles === 'function') refreshPlotParticles();
+}
+
+/* =========================================================
+   在建生长：楼体随工期从地面一点点长起来（不是一开始就整栋立着）
+   grow ∈ [0,1] 随时间追工期进度，ease 后驱动整栋沿 Y 轴从底部生长
+   ========================================================= */
+function growEase(p){ p = cl(p, 0, 1); return p*p*(3 - 2*p); }
+function applyGrow(g, sy, gx, gy, topH){
+  sy = Math.max(.02, sy);
+  g.scale.y = sy;
+  const ao = g.userData && g.userData.ao;
+  if(ao) ao.position.y = .055 / sy;       // 落影贴地，不跟着被拉长
+  if(topH != null) markTop(gx, gy, Math.max(.8, topH * sy));
+}
+function updateGrowth(dt){
+  if(!S || !S.building.length) return;
+  for(const b of S.building){
+    const d = fd(b.type); if(!d) continue;
+    const g = structs.get(b.gx+","+b.gy); if(!g) continue;
+    const total = (b.dur || d.years || 1);
+    const target = cl(1 - b.p/total, .02, 1);
+    let gr = g.userData.grow;
+    if(gr == null) gr = target;
+    gr += (target - gr) * Math.min(1, dt*1.8);
+    if(target >= 1 && gr > .992) gr = 1;
+    gr = cl(gr, 0, 1);
+    g.userData.grow = gr;
+    applyGrow(g, growEase(gr), b.gx, b.gy, g.userData.topH || ((d.b.h||0) + 2));
+  }
+}
+/* 塔吊：横臂缓慢回转、吊钩沿臂滑动升降（都收在自己那一格里） */
+function updateCranes(t){
+  for(const c of craneObjs.values()){
+    const u = c.userData;
+    if(!u || u.baseRot == null) continue;
+    const sd = u.seed || 0;
+    const sw = Math.sin(t*.42 + sd*.7);
+    c.rotation.y = u.baseRot + sw*1.05;
+    if(u.hook){
+      u.hook.position.y = (u.hookY || 10) + Math.sin(t*1.15 + sd)*1.45;
+      u.hook.position.x = 3.5 + sw*.75;
+    }
+  }
 }
 
 
@@ -2245,7 +2327,8 @@ function queueDemolish(g, gx, gy){
 
 function disposeDemoGroup(g){
   g.traverse(o=>{
-    if(o.isMesh && o.geometry && o.geometry !== GEO.box && o.geometry !== GEO.cyl &&
+    if(o.isMesh && o.geometry && !(o.geometry.userData && o.geometry.userData.shared) &&
+       o.geometry !== GEO.box && o.geometry !== GEO.cyl &&
        o.geometry !== GEO.cone && o.geometry !== GEO.sph) o.geometry.dispose();
   });
 }
@@ -2313,7 +2396,7 @@ let motesPts = null;       // 林间光点
 function fillPark(){
   while(parkGroup.children.length){
     const c = parkGroup.children.pop();
-    c.traverse(o => { if(o.isMesh && o.geometry && o.geometry !== GEO.cyl && o.geometry !== GEO.sph && o.geometry !== GEO.box) o.geometry.dispose(); });
+    c.traverse(o => { if(o.isMesh && o.geometry && !(o.geometry.userData && o.geometry.userData.shared) && o.geometry !== GEO.cyl && o.geometry !== GEO.sph && o.geometry !== GEO.box) o.geometry.dispose(); });
   }
   const rnd = Math.random;
   parkObs.length = 0;
@@ -2636,6 +2719,55 @@ const topAt = (gx,gy) => bldTop.get(gx+","+gy) || 0;
 const cellOf = (x,z) => [Math.round(x/T + CX), Math.round(z/T + CY)];
 const dragons = [];
 
+/* =========================================================
+   动物互动粒子：喝水/洗澡溅起的水珠、啃菜叶的碎叶、翻找碎屑
+   池化的小球，靠缩小消失，不动态建材质
+   ========================================================= */
+const splashGroup = new THREE.Group();
+scene.add(splashGroup);
+const splashPool = [], splashLive = [];
+const SPLASH_MAT = {
+  water: new THREE.MeshBasicMaterial({color:0xa8ecff, transparent:true, opacity:.85, depthWrite:false}),
+  leaf:  new THREE.MeshBasicMaterial({color:0x8fe06a, transparent:true, opacity:.9, depthWrite:false}),
+  crumb: new THREE.MeshBasicMaterial({color:0xf0d28e, transparent:true, opacity:.9, depthWrite:false})
+};
+for(let i=0;i<80;i++){
+  const m = new THREE.Mesh(GEO.sph, SPLASH_MAT.water);
+  m.visible = false;
+  splashGroup.add(m);
+  splashPool.push(m);
+}
+function spawnDrop(x, y, z, kind, spd){
+  const m = splashPool.pop(); if(!m) return;
+  m.material = SPLASH_MAT[kind] || SPLASH_MAT.water;
+  m.visible = true;
+  m.position.set(x, y, z);
+  const a = Math.random()*Math.PI*2, v = (spd || 1)*(.24 + Math.random()*.5);
+  const sz = .07 + Math.random()*.07;
+  const it = {m, x, y, z, vx:Math.cos(a)*v, vz:Math.sin(a)*v, vy:.7 + Math.random()*1.05,
+    life:.5 + Math.random()*.35, max:1, sz};
+  it.max = it.life;
+  m.scale.setScalar(sz);
+  splashLive.push(it);
+}
+function spawnSplashBurst(x, y, z, kind, n, spd){
+  n = n || 4;
+  for(let i=0;i<n;i++) spawnDrop(x + (Math.random()-.5)*.45, y + Math.random()*.14, z + (Math.random()-.5)*.45, kind, spd);
+}
+function updateSplash(dt){
+  for(let i=splashLive.length-1; i>=0; i--){
+    const p = splashLive[i];
+    p.life -= dt;
+    if(p.life <= 0){ p.m.visible = false; splashPool.push(p.m); splashLive.splice(i,1); continue; }
+    p.vy -= 3.6*dt;
+    p.x += p.vx*dt; p.y += p.vy*dt; p.z += p.vz*dt;
+    if(p.y < .04){ p.y = .04; p.vy *= -.25; p.vx *= .5; p.vz *= .5; }
+    const k = p.life/p.max;
+    p.m.position.set(p.x, p.y, p.z);
+    p.m.scale.setScalar(p.sz * (.35 + .65*k));
+  }
+}
+
 function syncDragons(){
   const want = S ? Math.min(7, Math.round(S.pop/17)) : 0;
   const alive = dragons.reduce((n,d)=> n + (d.dying?0:1), 0);
@@ -2783,11 +2915,58 @@ function nearestFreeSpot(x, z, sc, avoid, maxR){
   }
   return null;
 }
-/* 龙会挑地方：多数时间待在龙栖林里，也会飞去城中的林、湖、花园 */
+/* ---- 龙与城市设施互动：每种设施对应的动作 ---- */
+const FAC_ACT = {
+  well:    {kinds:["drink"], dur:[5, 9]},
+  aqueduct:{kinds:["drink"], dur:[5, 9]},
+  lake:    {kinds:["drink","bathe"], dur:[7, 12]},
+  reed:    {kinds:["bathe"], dur:[6, 10]},
+  garden:  {kinds:["rest"], dur:[6, 11]},
+  grove:   {kinds:["rest"], dur:[7, 13]},
+  nest:    {kinds:["rest"], dur:[7, 13]},
+  shrine:  {kinds:["rest"], dur:[5, 9]},
+  inn:     {kinds:["rest"], dur:[5, 8]},
+  veg:     {kinds:["eat"], dur:[5, 9]},
+  snack:   {kinds:["eat"], dur:[4, 7]},
+  market:  {kinds:["eat"], dur:[4, 7]}
+};
+/* 在设施 (cx,cz) 周围的环带里找一个整条身子朝它站得下的落点 */
+function actSpotNear(cx, cz, sc, avoid, r0, r1){
+  for(let i=0;i<18;i++){
+    const ang = Math.random()*Math.PI*2, r = r0 + Math.random()*(r1 - r0);
+    const x = cx + Math.cos(ang)*r, z = cz + Math.sin(ang)*r;
+    if(Math.abs(x) > ISLE_EDGE - .3 || Math.abs(z) > ISLE_EDGE - .3) continue;
+    const face = Math.atan2(-(cz - z), cx - x);
+    if(!bodyFree(x, z, face, sc, .12)) continue;
+    if(avoid && avoid(x, z)) continue;
+    return {x, z, face};
+  }
+  return null;
+}
+/* 挑一个设施去互动（喝水/洗澡/歇脚/偷吃）；挑不到返回 null 走原来的漫游 */
+function actTargetFor(d, avoid){
+  if(!S) return null;
+  const cands = [];
+  for(const f of S.facilities){ if(FAC_ACT[f.type]) cands.push(f); }
+  if(!cands.length) return null;
+  for(let k=0;k<10;k++){
+    const f = cands[Math.floor(Math.random()*cands.length)];
+    const a = FAC_ACT[f.type];
+    const sp = actSpotNear(wx(f.gx), wz(f.gy), d.sc, avoid, T*1.10, T*1.60);
+    if(!sp) continue;
+    return {x:sp.x, z:sp.z, face:sp.face, act:{
+      kind: a.kinds[Math.floor(Math.random()*a.kinds.length)],
+      gx:f.gx, gy:f.gy, type:f.type,
+      dur: a.dur[0] + Math.random()*(a.dur[1] - a.dur[0])
+    }};
+  }
+  return null;
+}
+/* 龙会挑地方：有时被城里的设施吸引去喝水/洗澡/歇脚/偷吃，多数时间待在龙栖林里 */
 function newTarget(d){
   d.arrived = false;
   d.landing = false;
-  const spots = dragonSpots();
+  d.act = null; d.actT = 0; d.actPending = null;
   const sc = d.sc, fx0 = d.x, fz0 = d.z;
   const others = dragons.filter(o => o !== d && !o.dying);
   const avoid = (x, z) => {
@@ -2797,11 +2976,19 @@ function newTarget(d){
     }
     return false;
   };
-  let pick = null;
-  for(let k=0; k<14 && !pick; k++){
-    const sp = (Math.random() < .45) ? spots[0] : spots[Math.floor(Math.random()*spots.length)];
-    if(sp.park) pick = freeSpotNear(sp.x, sp.z - .6, 1.95, 3.05, sc, avoid, 14, fx0, fz0);
-    else        pick = freeSpotNear(sp.x, sp.z, 3.8, 5.4, sc, avoid, 14, fx0, fz0);
+  let pick = null, act = null;
+  /* 设施互动：略少于一半的概率优先挑一个想去的地方 */
+  if(Math.random() < .46){
+    const t = actTargetFor(d, avoid);
+    if(t){ pick = t; act = t.act; }
+  }
+  if(!pick){
+    const spots = dragonSpots();
+    for(let k=0; k<14 && !pick; k++){
+      const sp = (Math.random() < .45) ? spots[0] : spots[Math.floor(Math.random()*spots.length)];
+      if(sp.park) pick = freeSpotNear(sp.x, sp.z - .6, 1.95, 3.05, sc, avoid, 14, fx0, fz0);
+      else        pick = freeSpotNear(sp.x, sp.z, 3.8, 5.4, sc, avoid, 14, fx0, fz0);
+    }
   }
   if(!pick) pick = freeSpotNear(0, 0, 3.0, ISLE_EDGE, sc, avoid, 60, fx0, fz0);
   if(!pick) pick = freeSpotNear(0, 0, 1.5, ISLE_EDGE, sc, null, 80, fx0, fz0);
@@ -2812,6 +2999,7 @@ function newTarget(d){
     return;
   }
   d.tx = pick.x; d.tz = pick.z; d.tface = pick.face;
+  d.actPending = act;
   const dist = Math.hypot(pick.x - d.x, pick.z - d.z);
   /* 走之前先看当前位置能否朝目标方向摆下整条身子——贴墙时转不过身就只能飞 */
   const faceTo = Math.atan2(-(pick.z - d.z), pick.x - d.x);
@@ -2967,7 +3155,7 @@ function updateDragons(dt, t){
     if(d.repick > 0) d.repick -= dt;
 
     /* ---- 落点被别的龙占了：重挑一个，别在同伴身边来回磨 ---- */
-    if(!d.dying && d.repick <= 0 && d.mode !== "fly" && d.alt < 1.0){
+    if(!d.dying && d.repick <= 0 && d.mode !== "fly" && d.alt < 1.0 && !(d.actT > 0)){
       for(const o of dragons){
         if(o === d || o.dying) continue;
         if(Math.abs(o.alt - d.alt) > 1.5) continue;
@@ -2990,8 +3178,12 @@ function updateDragons(dt, t){
     d.appear = Math.min(1, d.appear + dt*1.5);
     const px = d.x, pz = d.z, pface = d.face;   // 这一帧的起点（位置+朝向），最后锁住姿态
 
-    /* ---- 走位 ---- */
-    if(d.wait > 0) d.wait -= dt;
+    /* ---- 走位 / 设施互动 ---- */
+    if(d.actT > 0){
+      /* 正在设施边上互动：站定把动作做完，别急着走 */
+      d.actT -= dt;
+      if(d.actT <= 0){ d.act = null; d.actT = 0; d.wait = .5 + Math.random()*1.2; }
+    } else if(d.wait > 0) d.wait -= dt;
     else if(d.arrived){
       /* 已经到落脚点：原地歇着，偶尔换个地方；被别的龙/障碍挤开也不再往回硬挤 */
       if(Math.random() < .02){
@@ -3008,7 +3200,12 @@ function updateDragons(dt, t){
           newTarget(d);
         } else {
           d.arrived = true;
-          if(Math.random() < .02){
+          if(d.actPending){
+            /* 到设施边上了：开演（喝水/洗澡/歇脚/偷吃），先转向设施 */
+            d.act = d.actPending; d.actPending = null;
+            d.actT = d.act.dur || 6; d.actTick = 0; d.wait = 0;
+            d.faceT = Math.atan2(-(wz(d.act.gy) - d.z), wx(d.act.gx) - d.x);
+          } else if(Math.random() < .02){
             d.mode = Math.random()<.28 ? "fly" : Math.random()<.55 ? "jump" : "walk";
             newTarget(d);
           }
@@ -3076,7 +3273,7 @@ function updateDragons(dt, t){
     /* ---- 朝向平滑（转头不是瞬切） ---- */
     if(!isFinite(d.face)) d.face = 0;
     if(!isFinite(d.faceT)) d.faceT = d.face;
-    if(d.wait > 0 || d.arrived) d.faceT = d.face;   // 原地待着就保持朝向，不乱扭头
+    if((d.wait > 0 || d.arrived) && !(d.actT > 0)) d.faceT = d.face;   // 原地待着就保持朝向，不乱扭头（互动时例外，得转向设施）
     let diff = ((d.faceT - d.face + Math.PI) % (Math.PI*2) + Math.PI*2) % (Math.PI*2) - Math.PI;
     if(!isFinite(diff)) diff = 0;
     d.face += diff*Math.min(1, dt*3.8);
@@ -3140,7 +3337,7 @@ function updateDragons(dt, t){
       if(badPose()){ d.x = px; d.z = pz; }    // 位置也不合法才整帧退回上一帧姿态
       bumped = true;
     }
-    if(bumped && d.repick <= 0 && d.alt < 2.4 && d.mode !== "fly"){ d.repick = 1.5 + Math.random(); newTarget(d); }
+    if(bumped && d.repick <= 0 && d.alt < 2.4 && d.mode !== "fly" && !(d.actT > 0)){ d.repick = 1.5 + Math.random(); newTarget(d); }
 
     /* ---- 飞行卡在楼缝里：先拔高越过楼顶，久卡就换目标 ---- */
     if(d.mode === "fly" && d.alt > 2.3 && d.wait <= 0){
@@ -3243,25 +3440,80 @@ function updateDragons(dt, t){
 
     const model = d.model, parts = model.userData;
     const flying = d.mode === "fly" || d.alt > .5;
-    const moving = d.wait <= 0 && Math.hypot(d.tx-d.x, d.tz-d.z) > .6;
+    const moving = d.wait <= 0 && !(d.actT > 0) && Math.hypot(d.tx-d.x, d.tz-d.z) > .6;
+    /* ---- 互动动作：喝水 / 洗澡 / 偷吃 / 歇脚 ---- */
+    const acting = (d.act && d.actT > 0 && d.alt < .7) ? d.act : null;
+    let actPitch = 0, actRoll = 0, innerAdj = 0, headAdjZ = 0, tailAmp = 1, legFold = 0;
+    if(acting){
+      const k = acting.kind;
+      const fx2 = Math.cos(d.face), fz2 = -Math.sin(d.face);
+      if(k === "drink"){
+        /* 低头点水，一滴一滴啄水面，嘴边溅小水珠 */
+        const bob = Math.max(0, Math.sin(t*1.9 + d.seed));
+        actPitch = -0.10 - 0.17*bob;
+        innerAdj = -parts.baseY*.028*(.6 + .4*bob);
+        headAdjZ = -0.10 - 0.12*bob;
+        d.actTick = (d.actTick || 0) + dt;
+        if(d.actTick > .38){
+          d.actTick = 0;
+          spawnSplashBurst(d.x + fx2*1.15*d.sc, .14 + Math.random()*.12, d.z + fz2*1.15*d.sc, "water", 3, 1.1);
+        }
+        tailAmp = .7;
+      } else if(k === "bathe"){
+        /* 晃身子甩水，身侧溅起更多水珠 */
+        actRoll = Math.sin(t*2.7 + d.seed)*.11;
+        actPitch = -0.04 + Math.sin(t*1.6 + d.seed)*.05;
+        innerAdj = Math.sin(t*2.4 + d.seed)*parts.baseY*.018 - parts.baseY*.015;
+        d.actTick = (d.actTick || 0) + dt;
+        if(d.actTick > .22){
+          d.actTick = 0;
+          const side = Math.random() < .5 ? 1 : -1;
+          spawnSplashBurst(d.x + fx2*(.2 + Math.random()*.6)*d.sc - fz2*side*.7*d.sc,
+            .16 + Math.random()*.2, d.z + fz2*(.2 + Math.random()*.6)*d.sc + fx2*side*.7*d.sc, "water", 2, 1.4);
+        }
+        tailAmp = 1.4;
+      } else if(k === "eat"){
+        /* 凑近菜地/摊子啄食，碎叶往外蹦 */
+        const peck = Math.max(0, Math.sin(t*4.6 + d.seed));
+        actPitch = -0.08 - 0.19*peck;
+        innerAdj = -parts.baseY*.022*peck;
+        headAdjZ = -0.08 - 0.10*peck;
+        d.actTick = (d.actTick || 0) + dt;
+        if(d.actTick > .5){
+          d.actTick = 0;
+          const ck = (acting.type === "market" || acting.type === "snack") ? "crumb" : "leaf";
+          spawnSplashBurst(d.x + fx2*1.2*d.sc, .12, d.z + fz2*1.2*d.sc, ck, 2, 1.2);
+        }
+        tailAmp = .8;
+      } else {
+        /* 歇脚：伏低身子、腿收起来，慢慢呼吸 */
+        const br = Math.sin(t*1.15 + d.seed);
+        innerAdj = -parts.baseY*.05 + br*parts.baseY*.012;
+        actPitch = -0.05;
+        headAdjZ = -0.10 + br*.025;
+        legFold = 1;
+        tailAmp = .45;
+      }
+    }
     model.position.set(d.x, y, d.z);
-    model.rotation.set(0, d.face, pitch);          // 侧倾角改到 Z 轴：这才是抬头/低头
+    model.rotation.set(actRoll, d.face, pitch + actPitch);   // 侧倾角改到 Z 轴：这才是抬头/低头
     model.scale.setScalar(d.sc*d.appear);
 
     const sp = flying ? 6.2 : 3.2;
-    parts.inner.position.y = parts.baseY +
+    parts.inner.position.y = parts.baseY + innerAdj +
       (flying ? Math.sin(t*2.4+d.seed)*.03 : (moving ? Math.abs(Math.sin(t*sp))*.016 : Math.sin(t*1.3+d.seed)*.007));
 
     /* 原模型的头是平的：不再固定仰 11°，只跟步频轻轻点 */
     parts.head.rotation.y = Math.sin(t*(flying ? 1.9 : sp))* (flying ? .03 : .045);
-    parts.head.rotation.z = Math.sin(t*1.6+d.seed)*.04;
-    parts.tail.rotation.z = Math.sin(t*sp*.85+d.seed)*.26 + (flying ? .12 : 0);
+    parts.head.rotation.z = Math.sin(t*1.6+d.seed)*.04 + headAdjZ;
+    parts.tail.rotation.z = Math.sin(t*sp*.85+d.seed)*.26*tailAmp + (flying ? .12 : 0);
     parts.tail.rotation.y = Math.sin(t*sp*1.3)*.14;
     parts.fins.forEach((g,k)=>{ g.rotation.y = Math.sin(t*sp + k*.9)*.04; });
     const legPh = [0, Math.PI, Math.PI, 0];
     parts.legs.forEach((g,k)=>{
       const amp = flying ? .30 : (moving ? .30 : .06);
-      g.rotation.y = flying ? -.62 : Math.sin(t*(moving ? sp*2.1 : 2.0) + legPh[k])*amp;
+      const rest = legFold ? -0.85 : 0;
+      g.rotation.y = flying ? -.62 : Math.sin(t*(moving ? sp*2.1 : 2.0) + legPh[k])*amp + rest;
     });
 
     /* ---- 兜底：真卡死了（卡在楼里/障碍里、或 3 秒挪不动 1 格且没在歇脚）
@@ -3421,8 +3673,52 @@ function syncCats(){
     if(!cats[i].dying){ cats[i].dying = true; extra--; }
   }
 }
+/* 毛毛虫与设施互动：菜地/花园/林子啃叶子，集市/小吃摊翻碎屑 */
+const CAT_ACT = {
+  veg:   {kinds:["nibble"], dur:[4, 8]},
+  garden:{kinds:["nibble"], dur:[4, 8]},
+  grove: {kinds:["nibble"], dur:[4, 8]},
+  market:{kinds:["scavenge"], dur:[3, 6]},
+  snack: {kinds:["scavenge"], dur:[3, 6]}
+};
+function catActSpot(c, bSc){
+  if(!S) return null;
+  const cands = [];
+  for(const f of S.facilities){ if(CAT_ACT[f.type]) cands.push(f); }
+  for(let k=0;k<8 && cands.length;k++){
+    const f = cands[Math.floor(Math.random()*cands.length)];
+    const a = CAT_ACT[f.type];
+    const cx = wx(f.gx), cz = wz(f.gy);
+    for(let i=0;i<8;i++){
+      const ang = Math.random()*Math.PI*2, r = T*.84 + Math.random()*T*.32;
+      const x = cx + Math.cos(ang)*r, z = cz + Math.sin(ang)*r;
+      if(Math.abs(x) > ISLE_EDGE - .2 || Math.abs(z) > ISLE_EDGE - .2) continue;
+      const face = Math.atan2(-(cz - z), cx - x);
+      if(!bodyFree(x, z, face, bSc, .10)) continue;
+      const fT = Math.atan2(-(z - c.z), x - c.x);
+      if(!bodyFree(c.x, c.z, fT, bSc, .08)) continue;
+      if(!pathClear(c.x, c.z, x, z, bSc, .12)) continue;
+      return {x, z, face, act:{
+        kind: a.kinds[Math.floor(Math.random()*a.kinds.length)],
+        gx:f.gx, gy:f.gy, type:f.type,
+        dur: a.dur[0] + Math.random()*(a.dur[1] - a.dur[0])
+      }};
+    }
+  }
+  return null;
+}
 function catNewTarget(c){
   const bSc = catBodySc(c.sc);
+  c.actPending = null;
+  if(Math.random() < .42){
+    const t = catActSpot(c, bSc);
+    if(t){
+      c.tx = t.x; c.tz = t.z; c.actPending = t.act;
+      c.arrive = false; c.avoidSide = 0;
+      c.wait = .2 + Math.random()*.8;
+      return;
+    }
+  }
   for(let k=0;k<16;k++){
     const ang = rnd(0, Math.PI*2), rad = rnd(2.0, 6.5);
     const tx = cl(c.x + Math.cos(ang)*rad, -ISLE_EDGE+1, ISLE_EDGE-1);
@@ -3466,7 +3762,10 @@ function updateCats(dt, t){
     }
     const px=c.x, pz=c.z, pf=c.face;
 
-    if(c.wait > 0) c.wait -= dt;
+    if(c.actT > 0){
+      c.actT -= dt;
+      if(c.actT <= 0){ c.act = null; c.actT = 0; c.wait = .4 + Math.random()*.9; }
+    } else if(c.wait > 0) c.wait -= dt;
     else if(c.arrive){
       if(Math.random() < .025) catNewTarget(c);
       else if(Math.random() < .05) c.wait = .6 + Math.random()*2;
@@ -3474,6 +3773,11 @@ function updateCats(dt, t){
       const dx=c.tx-c.x, dz=c.tz-c.z, dist=Math.hypot(dx,dz);
       if(dist < .6){
         c.arrive = true;
+        if(c.actPending){
+          c.act = c.actPending; c.actPending = null;
+          c.actT = c.act.dur || 5; c.actTick = 0;
+          c.faceT = Math.atan2(-(wz(c.act.gy) - c.z), wx(c.act.gx) - c.x);
+        }
       } else {
         let ux=dx/dist, uz=dz/dist;
         // 整条身子探前一步能不能站下，站不下就侧向绕
@@ -3535,17 +3839,33 @@ function updateCats(dt, t){
       }
     }
 
-    const model=c.model, u=model.userData, moving=c.wait<=0 && !c.arrive;
-    model.position.set(c.x, .04 + Math.sin(t*3+c.seed)*.012, c.z);
-    model.rotation.set(0, c.face, 0);
+    const model=c.model, u=model.userData;
+    const acting = (c.act && c.actT > 0) ? c.act : null;
+    const moving=c.wait<=0 && !c.arrive && !acting;
+    const nib = acting ? Math.max(0, Math.sin(t*(acting.kind === "nibble" ? 6.2 : 8.0) + c.seed)) : 0;
+    model.position.set(c.x, .04 + Math.sin(t*3+c.seed)*.012 - (acting ? nib*.03 : 0), c.z);
+    model.rotation.set(0, c.face, -nib*(acting ? (acting.kind === "nibble" ? .15 : .09) : 0));
     model.scale.setScalar(c.sc*c.appear);
+    if(acting){
+      /* 啃食/翻找时头一低一抬，脚边蹦出碎叶或碎屑 */
+      c.actTick = (c.actTick || 0) + dt;
+      if(c.actTick > .45){
+        c.actTick = 0;
+        const fx2 = Math.cos(c.face), fz2 = -Math.sin(c.face);
+        spawnSplashBurst(c.x + fx2*.9*c.sc, .10, c.z + fz2*.9*c.sc,
+          acting.kind === "nibble" ? "leaf" : "crumb", 2, .75);
+      }
+    }
     /* 蠕动：inner 局部 X=前进、Y=模型宽度(→世界横向)、Z=模型高度(→世界上方)。
        段绕 Z 摆 = 左右扭头尾；段沿 Z 起伏 = 身体上下波动。错相形成爬行波。 */
+    const wavSpd = acting ? (acting.kind === "nibble" ? 6.6 : 8.2) : (moving ? 5.4 : 1.9);
     u.order.forEach((nm,k)=>{
       const seg=u.segs[nm], base=u.segBase[nm]; if(!seg || !base) return;
-      const ph=t*(moving?5.4:1.9) - k*1.05 + c.seed;
-      seg.rotation.z = Math.sin(ph)*(moving?.06:.022);
-      seg.position.z = base.z + Math.sin(ph)*(moving?.045:.016);
+      const ph=t*wavSpd - k*1.05 + c.seed;
+      const ampR = moving ? .06 : (acting ? .075 : .022);
+      const ampZ = moving ? .045 : (acting ? .035 : .016);
+      seg.rotation.z = Math.sin(ph)*ampR*(acting && nm === "body_head" ? 1.35 : 1);
+      seg.position.z = base.z + Math.sin(ph)*ampZ - (acting && nm === "body_head" ? nib*.05 : 0);
     });
 
     /* ---- 兜底：真卡死（站位不合法、或 2.8 秒挪不动且没在歇脚）就淡出，
@@ -4075,7 +4395,7 @@ function pickAt(cx, cy){
   const cell = pickGrid(cx, cy);
   if(!cell){ closePanel(); return; }
   if(pendingFac){
-    if(canBuildAt(cell.gx, cell.gy)){ doBuild(pendingFac, cell.gx, cell.gy); pendingFac = null; hideHover(); }
+    if(canBuildAt(cell.gx, cell.gy)){ doBuild(pendingFac, cell.gx, cell.gy, pendingSug); pendingFac = null; pendingSug = null; hideHover(); }
     else toast(tr("这里不能建","Can't build here"), demolishing.has(cell.gx+","+cell.gy) ? tr("正在拆除，等瓦砾清完再建","Demolition in progress — wait until the rubble clears") : townLock.has(cell.gx+","+cell.gy) ? tr("老城历史街区受保护，不能拆也不能建","Protected historic quarter — can't demolish or build here") : townCells.has(cell.gx+","+cell.gy) ? tr("地上有旧楼，先在面板里拆掉","An old building stands here — demolish it from the panel first")
               : cellType(cell.gx,cell.gy) !== "plot" ? tr("道路和龙栖林都不能占","Roads and the Long Dragon Grove can't be built on") : animalOnCell(cell.gx,cell.gy) ? tr("有动物正好在这儿，等它走开再建","An animal is right here — wait for it to move") : tr("这块地已经有东西了","Something is already on this plot"), "bad");
     return;
@@ -4182,7 +4502,7 @@ function renderFeed(){
       <div class="mh"><i class="dot"></i><em>${m.year}${tr(" 年","")}</em>${m.from?` · ${m.from}`:""}</div>
       <div class="mt">${m.title}</div>
       <div class="mb">${m.body}</div>
-      <div class="mx">${m.detail || ""}${kv?`<div style="margin-top:5px">${kv}</div>`:""}${acts}</div>
+      <div class="mx">${m.detail || (!kv && !acts ? `<div style="color:var(--mut)">${tr("（旧简报没有更多说明，数值与地图即为全部信息。）","(This older brief has no further notes — the figures and the map are all there is.)")}</div>` : "")}${kv?`<div style="margin-top:5px">${kv}</div>`:""}${acts}</div>
     </div>`;
   }).join("");
 
@@ -4209,9 +4529,13 @@ function renderFeed(){
           toast(tr("无法建造","Can't build"), tr(`每种建筑只能建一座 · 已有「${fName(fd(m.fac))}」`,`Only one of each building — you already have ${fName(fd(m.fac))}`), "bad");
           return;
         }
+        closePanel();                        // 先关面板（它会清掉待选址状态），再挂上新的
         pendingFac = m.fac;
-        closePanel();
-        toast(tr("请选择位置","Choose a location"), tr("在地图上点击一块空地放置「","Click an empty plot on the map to place ")+fName(fd(m.fac))+tr("」",""), "good");
+        pendingSug = m.sug || null;
+        const deal = pendingSug ? sugDeal(fd(m.fac)) : null;
+        toast(tr("请选择位置","Choose a location"),
+          tr(`在地图上点一块空地放置「${fName(fd(m.fac))}」`, `Click an empty plot on the map to place ${fName(fd(m.fac))}`)
+          + (deal ? tr(` · 部门补贴：¥${deal.cost} 亿 / ${deal.years} 年`, ` · Dept. deal: ¥${deal.cost} ×100M / ${deal.years} yr`) : ""), "good");
         const i = S.msgs.indexOf(m); if(i>=0) S.msgs.splice(i,1);
       } else {
         const i = S.msgs.indexOf(m); if(i>=0) S.msgs.splice(i,1);
@@ -4231,7 +4555,7 @@ $("feedFold").onclick = () => {
 /* =========================================================
    UI —— 地块面板
    ========================================================= */
-function closePanel(){ $("panel").classList.add("hide"); $("panel").innerHTML = ""; sel = null; pendingFac = null; hideHover(); }
+function closePanel(){ $("panel").classList.add("hide"); $("panel").innerHTML = ""; sel = null; pendingFac = null; pendingSug = null; hideHover(); }
 function openPanel(){
   if(!sel) return;
   if(S && S.watch) return;   // 纯观景：不打开建造/拆除面板
@@ -4265,7 +4589,7 @@ function openPanel(){
       <div style="flex:1">
         <div class="fx">${fName(d)}</div>
         <div class="fd">${fDesc(d)}</div>
-        <div class="fg"><em>${tr(`${fac.year} 年建成`,`Built ${fac.year}`)}</em><em class="${d.eco==="severe"?"eb":d.eco==="restore"?"eq":"ew"}">${ecoName(d.eco)}</em></div>
+        <div class="fg"><em>${tr(`${fac.year} 年建成`,`Built ${fac.year}`)}</em><em class="${d.eco==="severe"?"eb":d.eco==="restore"?"eq":"ew"}">${ecoName(d.eco)}</em>${fac.adv ? `<em class="eq">${tr("部门扶持 · 正向效果 +20%","Dept. support · +20% positive")}</em>` : ""}</div>
       </div></div>`;
     p.innerHTML = `<div class="ph"><svg><use href="#i-info"/></svg><b>${tr("地块详情","Plot Details")}</b><span class="tag">${fName(d)}</span><button class="x" id="pc">×</button></div>
       <div class="pb">${info}${body}</div>
@@ -4273,7 +4597,7 @@ function openPanel(){
     $("pdel").onclick = () => demolish(gx,gy);
   } else if(bld){
     const d = fd(bld.type);
-    const prog = Math.round(cl(1-bld.p/(d.years||1),0,1)*100);
+    const prog = Math.round(cl(1-bld.p/(bld.dur||d.years||1),0,1)*100);
     body = `<div class="fc" style="cursor:default">
       <div class="fic"><svg><use href="#i-build"/></svg></div>
       <div style="flex:1"><div class="fx">${fName(d)} · ${tr("施工中","Under construction")}</div>
@@ -4367,18 +4691,22 @@ function renderFacList(){
 /* =========================================================
    建造 / 拆除
    ========================================================= */
-function doBuild(id, gx, gy){
+function doBuild(id, gx, gy, sugId){
   const d = fd(id);
+  if(!d) return;
   if(builtOne(id)){ toast(tr("无法建造","Can't build"), tr(`每种建筑只能建一座 · 已有「${fName(d)}」`,`Only one of each building — you already have ${fName(d)}`), "bad"); return; }
   if(!reqOk(d)){ toast(tr("无法建造","Can't build"), tr("前置条件未满足","Prerequisites not met"), "bad"); return; }
   if(d.minGDP && S.gdp < d.minGDP){ toast(tr("无法建造","Can't build"), tr("需要 GDP ≥ ","Requires GDP ≥ ") + d.minGDP, "bad"); return; }
-  if(S.budget < d.cost){ toast(tr("财政不足","Insufficient funds"), tr("还差 ¥" + Math.ceil(d.cost-S.budget) + " 亿", "Short by ¥" + Math.ceil(d.cost-S.budget) + " ×100M"), "bad"); return; }
+  const deal = sugId ? sugDeal(d) : null;
+  const cost = deal ? deal.cost : d.cost;
+  const years = deal ? deal.years : d.years;
+  if(S.budget < cost){ toast(tr("财政不足","Insufficient funds"), tr("还差 ¥" + Math.ceil(cost-S.budget) + " 亿", "Short by ¥" + Math.ceil(cost-S.budget) + " ×100M"), "bad"); return; }
   if(!canBuildAt(gx,gy)){
     toast(tr("这里不能建","Can't build here"), animalOnCell(gx,gy) ? tr("有动物正好在这儿，等它走开再建","An animal is right here — wait for it to move") : tr("地块已被占用","This plot is occupied"), "bad");
     return;
   }
-  S.budget -= d.cost;
-  S.building.push({type:id, gx, gy, p:d.years});
+  S.budget -= cost;
+  S.building.push({type:id, gx, gy, p:years, dur:years, adv:deal ? 1 : 0, sug:deal ? sugId : null});
   rebuildCity();
   closePanel();
   /* 立刻告诉玩家这东西到底动了什么 */
@@ -4390,9 +4718,10 @@ function doBuild(id, gx, gy){
   else if(d.eco === "restore" || (d.habY||0) > .5 || (d.waterY||0) > .8)
     eff = tr(`林地 +${Math.abs((d.habY||0)*ecoK(df0)).toFixed(1)} · 水质 +${Math.abs((d.waterY||0)*ecoK(df0)).toFixed(1)}`,
              `Forest +${Math.abs((d.habY||0)*ecoK(df0)).toFixed(1)} · Water +${Math.abs((d.waterY||0)*ecoK(df0)).toFixed(1)}`);
-  else eff = tr(`经济 +${Math.round((d.boost||0)*econK(df0)*100)/100}% · 工期 ${Math.max(.1,d.years/3).toFixed(1)} 年`,
-                `Economy +${Math.round((d.boost||0)*econK(df0)*100)/100}% · Build time ${Math.max(.1,d.years/3).toFixed(1)} yr`);
-  toast(tr("已开工 · ","Started · ") + fName(d), `${String.fromCharCode(65+gx)}${gy+1} ${tr("地块","plot")} · ${eff}`);
+  else eff = tr(`经济 +${Math.round((d.boost||0)*econK(df0)*100)/100}% · 工期 ${Math.max(.1,years/3).toFixed(1)} 年`,
+                `Economy +${Math.round((d.boost||0)*econK(df0)*100)/100}% · Build time ${Math.max(.1,years/3).toFixed(1)} yr`);
+  if(deal) eff += tr(` · 补贴后 ¥${cost} 亿 · ${years} 年完工`, ` · ¥${cost} ×100M after subsidy · ${years} yr`);
+  toast(tr("已开工 · ","Started · ") + fName(d) + (deal ? tr("（部门扶持）"," (dept. backed)") : ""), `${String.fromCharCode(65+gx)}${gy+1} ${tr("地块","plot")} · ${eff}`);
 }
 /* 因果链：拆掉某个设施时，所有（直接或间接）以前置条件依赖它的建筑也一并失效 */
 function demolishCascade(type){
@@ -4492,7 +4821,7 @@ function simulate(dy){
     const d = fd(f.type); if(!d || !(d.boost > 0)) continue;
     tcP[f.type] = (tcP[f.type]||0)+1;
     const effP = Math.min(tcP[f.type],3)/tcP[f.type];
-    perm += d.boost * econK(distF(f.gx,f.gy)) * effP * .50;
+    perm += d.boost * econK(distF(f.gx,f.gy)) * effP * .50 * (f.adv ? SUG_ADV : 1);   // 部门扶持：正向收益 +20%
   }
   g += Math.min(perm, 9);
   g -= cl((S.pollution-40)*.022, 0, 1.8) + cl((40-S.habitat)*.018, 0, 1.2);
@@ -4526,14 +4855,15 @@ function simulate(dy){
     tc[f.type] = (tc[f.type]||0) + 1;
     const eff = Math.min(tc[f.type], 3)/tc[f.type];
 
-    const hab = d.habY * (d.habY < 0 ? hk : ek) * eff;
+    const advP = f.adv ? SUG_ADV : 1;        // 部门扶持只放大正向效果，破坏/污染照旧
+    const hab = d.habY * (d.habY < 0 ? hk : ek*advP) * eff;
     if(hab >= 0) habGain += hab; else habLoss += hab;
 
-    const wat = d.waterY * (d.waterY < 0 ? hk : ek) * eff;
+    const wat = d.waterY * (d.waterY < 0 ? hk : ek*advP) * eff;
     waterC += wat;
 
     if(d.pol > 0) polIn += d.pol * hk * eff;
-    else purif += -d.pol * ek * eff;
+    else purif += -d.pol * ek * eff * advP;
   }
 
   /* 污水处理厂：直接削减工业污染总量 */
@@ -4606,14 +4936,24 @@ function simulate(dy){
 function finishBuild(i){
   const b = S.building[i], d = fd(b.type);
   S.building.splice(i,1);
-  S.facilities.push({type:b.type, gx:b.gx, gy:b.gy, year:Math.floor(S.year)});
+  const adv = b.adv ? 1 : 0;
+  S.facilities.push({type:b.type, gx:b.gx, gy:b.gy, year:Math.floor(S.year), adv, sug:b.sug || null});
   const df = distF(b.gx, b.gy);
   if(d.gdpInstant) S.gdp += d.gdpInstant * econK(df);
-  if(d.boost) S.boosts.push({r:d.boostY, rate:d.boost*econK(df)});
+  if(d.boost) S.boosts.push({r:d.boostY, rate:d.boost*econK(df)*(adv ? SUG_ADV : 1)});
   if(!S.decisions.some(x=>x.type===b.type)) S.decisions.push({type:b.type});
+  if(adv && b.sug){
+    (S.adopted = S.adopted || {})[b.sug] = {year: Math.floor(S.year), type: b.type};
+    pushMsg({kind:"good", from:tr("市政厅","City Hall"), title:tr("部门扶持落地","Department Support Delivered"),
+      body:tr(`「${fName(d)}」在部门共同出资下建成：正向效果 +${Math.round((SUG_ADV-1)*100)}%。`,
+              `"${fName(d)}" is complete with the department's co-funding: positive effects +${Math.round((SUG_ADV-1)*100)}%.`),
+      detail:tr(`采纳建议省下了 ${Math.round(SUG_DISCOUNT*100)}% 造价、${Math.round((1-SUG_TIME)*100)}% 工期；扶持会一直跟着这栋楼——收益、净水或护林等正向数值 +${Math.round((SUG_ADV-1)*100)}%，地块面板里带「部门扶持」标记。伤龙、污染这类负面效果不会因为扶持而改变。`,
+                `Accepting the proposal saved ${Math.round(SUG_DISCOUNT*100)}% of the cost and ${Math.round((1-SUG_TIME)*100)}% of the build time; the support stays with this building for good — positive income, water cleanup and grove restoration are +${Math.round((SUG_ADV-1)*100)}%, and its plot panel carries a “Dept. support” badge. Negative effects such as harm to Long Dragons or pollution are not changed by the support.`),
+      kv:[[tr("设施","Facility"), fName(d)], [tr("扶持","Support"), tr(`正向效果 +${Math.round((SUG_ADV-1)*100)}%`, `+${Math.round((SUG_ADV-1)*100)}% positive`)]]});
+  }
   rebuildCity();
   paintHUD(true);
-  toast(tr("建成 · ","Completed · ") + fName(d), `${String.fromCharCode(65+b.gx)}${b.gy+1} ${tr("地块","plot")}`, "good");
+  toast(tr("建成 · ","Completed · ") + fName(d) + (adv ? tr("（部门扶持）"," (dept. backed)") : ""), `${String.fromCharCode(65+b.gx)}${b.gy+1} ${tr("地块","plot")}`, "good");
 }
 
 /* ---- 事件 ---- */
@@ -4627,7 +4967,10 @@ function events(){
   if(!S.news.boom && S.gdp > 260){
     S.news.boom = 1;
     pushMsg({kind:"good", from:tr("发展简报","Development Brief"), title:tr("城市捷报","City Milestone"),
-      body:tr("GDP 增速创下新高，城市面貌日新月异。","GDP growth hits a new high, and the city changes with every passing day.")});
+      body:tr("GDP 增速创下新高，城市面貌日新月异。","GDP growth hits a new high, and the city changes with every passing day."),
+      detail:tr("GDP 越过 260 亿，城市升入二线梯队。接下来的五年评级看的是综合分：经济指数、生态指数、以及两者是否平衡各占一份——冲经济的同时，别忘了林子那边还挂着账。",
+                "GDP has crossed 260 ×100M and the city moves up to Tier 2. From here the five-year review looks at the overall score: economic index, ecological index, and whether the two are balanced — as you push the economy, remember the grove keeps its own ledger."),
+      kv:[[tr("GDP","GDP"), Math.round(S.gdp)+tr(" 亿"," ×100M")], [tr("当前等级","Current tier"), tr("二线城市","Tier-2 City")]]});
   }
   if(!S.news.water && S.water < 45){
     S.news.water = 1;
@@ -4653,12 +4996,18 @@ function events(){
   if(!S.news.gone && S.pop < 12){
     S.news.gone = 1;
     pushMsg({kind:"bad", from:tr("守林人","Warden"), title:tr("林中消息","News from the Grove"),
-      body:tr("林子里已经很久看不到龙的踪影了。","No sign of Long Dragons in the grove for a long time now.")});
+      body:tr("林子里已经很久看不到龙的踪影了。","No sign of Long Dragons in the grove for a long time now."),
+      detail:tr(`龙群只剩 ${Math.round(S.pop)} 条。再往下走，龙栖林就真的空了——龙群跌破 22 条满 3 年、或林地跌破 25 满 3 年，任期都会提前结束。先停手别再伤林：补种龙栖林、挖饮水湖、清掉污染，把它们请回来。`,
+                `Only ${Math.round(S.pop)} Long Dragons are left. Any lower and the grove really will be empty — stay under 22 Long Dragons for 3 full years, or under 25 forest land for 3 full years, and your term ends early. Stop harming the grove first: plant Long Dragon Groves, dig Drinking Lakes, clean up pollution, and invite them back.`),
+      kv:[[tr("龙群","Long Dragons"), Math.round(S.pop)+tr(" 条","")], [tr("林地","Forest land"), Math.round(S.habitat)+"%"], [tr("水质","Water quality"), Math.round(S.water)]]});
   }
   if(!S.news.back && S.pop >= 60 && S.habitat >= 70 && S.year > DATA.startYear+12){
     S.news.back = 1;
     pushMsg({kind:"good", from:tr("环保司","Environmental Office"), title:tr("林中喜讯","Good News from the Grove"),
-      body:tr("有人拍到龙群重新回到了林子里！","Someone photographed the Long Dragons returning to the grove!")});
+      body:tr("有人拍到龙群重新回到了林子里！","Someone photographed the Long Dragons returning to the grove!"),
+      detail:tr("龙群回到 60 条以上、林地回到 70% 以上，它们是真的把这儿当家了。但城市越大、龙越多，林水每年自动退得也越快；想让这群龙一直留下来，护林和水质治理就不能停。",
+                "With 60+ Long Dragons and 70%+ forest land, they truly treat this place as home again. But the bigger the city and the more Long Dragons, the faster the grove and water recede on their own each year; keep up conservation and water treatment if you want them to stay."),
+      kv:[[tr("龙群","Long Dragons"), Math.round(S.pop)+tr(" 条","")], [tr("林地","Forest land"), Math.round(S.habitat)+"%"], [tr("水质","Water quality"), Math.round(S.water)]]});
   }
   /* GDP 停滞简报：三线滞留满 3 年进简报预警（对应左下角“三线滞留”），满 6 年升级为警告，回到二线后清零；曾报警又回二线的报一声“重返二线” */
   const streakY = S.lowStreak || 0;
@@ -4667,7 +5016,10 @@ function events(){
       S.news.gdpStall = 0;
       pushMsg({kind:"good", from:tr("发展简报","Development Brief"), title:tr("重返二线","Back to Tier 2"),
         body:tr(`GDP 回到 ${Math.round(S.gdp)}，城市重返二线城市，三线滞留倒计时清零。`,
-                `GDP is back at ${Math.round(S.gdp)} — the city returns to Tier 2 and the Tier-3 countdown resets.`)});
+                `GDP is back at ${Math.round(S.gdp)} — the city returns to Tier 2 and the Tier-3 countdown resets.`),
+        detail:tr(`三线滞留的年限已经清零。二线门槛是 GDP ≥ ${BAL.tier2} 亿、一线要 ≥ ${BAL.tier1} 亿；但别为了冲线把工坊全堆在林子边上——掉回三线时，倒计时会重新从零走满 ${BAL.stallY} 年。`,
+                  `The years stuck in Tier 3 are wiped clean. Tier 2 needs GDP ≥ ${BAL.tier2} ×100M and Tier 1 needs ≥ ${BAL.tier1} ×100M; but don't stack workshops beside the grove just to cross the line — if you slip back to Tier 3, the ${BAL.stallY}-year countdown starts over from zero.`),
+        kv:[[tr("GDP","GDP"), Math.round(S.gdp)+tr(" 亿"," ×100M")], [tr("二线门槛","Tier-2 threshold"), BAL.tier2+tr(" 亿"," ×100M")], [tr("一线门槛","Tier-1 threshold"), BAL.tier1+tr(" 亿"," ×100M")]]});
     }
     S.news.gdpWarn = 0; S.news.gdpStall = 0;
   } else if(streakY >= 3 && (S.news.gdpWarn||0) < 1){
@@ -4747,6 +5099,8 @@ function suggestion(){
   const pick = pool[Math.floor(Math.random()*pool.length)];
   S.suggested[pick.id] = 1;
   const d = fd(pick.facility);
+  const deal = sugDeal(d);
+  const savedCost = d.cost - deal.cost;
   const fromName = sugFrom(pick);
   pushMsg({
     kind: d.eco === "severe" ? "bad" : d.eco === "restore" ? "good" : "",
@@ -4754,9 +5108,16 @@ function suggestion(){
     title: LANG === "en" ? fromName + " proposes: " + fName(d) : pick.from.replace(/(局|会|协会|办)$/,"") + "建议：" + fName(d),
     body: sugText(pick),
     detail: LANG === "en"
-      ? `${fDesc(d)}.<br>Cost ¥${d.cost} ×100M · Build time ${d.years} yr · Upkeep ¥${d.up}/yr · ${ecoName(d.eco)}<br>If accepted, pick a plot on the map yourself.`
-      : `${d.desc}。<br>成本 ¥${d.cost} 亿 · 工期 ${d.years} 年 · 维护 ¥${d.up}/年 · ${DATA.ecolog[d.eco]}<br>采纳后请在地图上自行选择地块。`,
-    fac: pick.facility
+      ? `${fDesc(d)}<br><b>Accept with “Pick a plot”</b>: the department chips in — cost drops from ¥${d.cost} to <b>¥${deal.cost} ×100M</b> (saves ¥${savedCost}), build time shrinks from ${d.years} to <b>${deal.years} yr</b>, and once finished the facility gets <b>department support: +${Math.round((SUG_ADV-1)*100)}% to its positive effects</b> (income, water cleanup, grove restoration). Build it on your own and you pay full price with no support.`
+      : `${fDesc(d)}<br><b>点「选址建造」采纳</b>：部门共同出资——造价从 ¥${d.cost} 亿降到 <b>¥${deal.cost} 亿</b>（省 ¥${savedCost} 亿），工期从 ${d.years} 年缩到 <b>${deal.years} 年</b>，建成后享受<b>部门扶持：正向效果 +${Math.round((SUG_ADV-1)*100)}%</b>（收益、净水、护林都加强）。自己直接建要付全价，也没有扶持。`,
+    kv: [
+      [tr("造价","Cost"), `¥${d.cost} → <b style="color:var(--gold)">¥${deal.cost}</b>${tr(" 亿","×100M")}`],
+      [tr("工期","Build time"), `${d.years} → <b style="color:var(--c2)">${deal.years}</b>${tr(" 年"," yr")}`],
+      [tr("部门扶持","Dept. support"), tr(`正向效果 +${Math.round((SUG_ADV-1)*100)}%`, `+${Math.round((SUG_ADV-1)*100)}% positive effects`)],
+      [tr("维护","Upkeep"), `¥${d.up}${tr("/年","/yr")}`]
+    ],
+    fac: pick.facility,
+    sug: pick.id
   });
 }
 
@@ -4891,7 +5252,9 @@ function ending(dy){
     if(!S.dc["w_"+k] && g.lim - S.dc[k] <= (g.warnAt || 1.6)){
       S.dc["w_"+k] = 1;
       pushMsg({kind:g.kind, from:tr("问责","Accountability Office"), title:L.head, body:L.body,
-        kv:[[tr("倒计时","Countdown"), Math.max(.5, g.lim - S.dc[k]).toFixed(1)+tr(" 年"," yr")]]});
+        detail:tr(`「${L.head}」已触发倒计时：${L.body} 只要把指标拉回安全线，倒计时立刻清零；拖满 ${g.lim} 年，任期提前结束。`,
+                  `The "${L.head}" countdown has started: ${L.body} Bring the metric back above the safe line and the countdown resets at once; let it run ${g.lim} full years and your term ends early.`),
+        kv:[[tr("倒计时","Countdown"), Math.max(.5, g.lim - S.dc[k]).toFixed(1)+tr(" 年"," yr")], [tr("危险线","Danger line"), k==="debt"?tr("财政预算 < 0","Budget < 0"):k==="water"?tr("水质 < 25","Water quality < 25"):k==="hab"?tr("林地 < 25","Forest land < 25"):tr("幸福度 < 30","Happiness < 30")]]});
     }
     return S.dc[k] >= g.lim;
   };
@@ -5168,7 +5531,7 @@ function enterWatch(){
   if(!S || !lastEnd) return;
   S.watch = true;
   S.paused = false;          // 别暂停：让城市继续演化，直到垮台或一直兴盛
-  closePanel(); pendingFac = null; hideHover();
+  closePanel(); pendingFac = null; pendingSug = null; hideHover();
   syncPlayBtn();
   syncWatchUI();
 }
@@ -5312,7 +5675,8 @@ function saveShareCard(){
 /* ---------- 海草床：点击弹出灵感来源（credit 弹窗） ---------- */
 const WEED_CREDIT_URL = "https://r1827-beep.github.io/seagrass-city/";
 let wcPrevPaused = null;
-/* 射线到每根草叶中段的最近距离够近就算点中；直接 raycast 细长又晃动的叶片太难点了 */
+/* 射线到每根草叶中段的最近距离够近就算「瞄到」；直接 raycast 细长又晃动的叶片太难点了。
+   但海草在岛外水下：只要相机到草的连线先穿过了建筑/旧城/岛体/树石，就说明玩家点的是城里，不能算点海草 */
 function weedBedUnder(cx, cy){
   const r = canvas.getBoundingClientRect();
   ndc.x = ((cx - r.left) / r.width) * 2 - 1;
@@ -5320,14 +5684,38 @@ function weedBedUnder(cx, cy){
   raycaster.setFromCamera(ndc, camera);
   const o = raycaster.ray.origin, d = raycaster.ray.direction;
   const R2 = 1.9 * 1.9;
+  let best = Infinity;
   for(let i = 0; i < SEAWEED_N; i++){
-    const k = i * V_PER + (WEED_SEG >> 1) * 2;
-    const vx = weedBaseX[k] - o.x, vy = weedBaseY[k] - o.y, vz = weedBaseZ[k] - o.z;
+    const k0 = i * V_PER + (WEED_SEG >> 1) * 2;
+    /* 取叶片中点（左右两侧顶点平均），比单侧顶点更居中 */
+    const bx = (weedBaseX[k0] + weedBaseX[k0+1]) * .5;
+    const by = (weedBaseY[k0] + weedBaseY[k0+1]) * .5;
+    const bz = (weedBaseZ[k0] + weedBaseZ[k0+1]) * .5;
+    const vx = bx - o.x, vy = by - o.y, vz = bz - o.z;
     const t = vx * d.x + vy * d.y + vz * d.z;
     if(t < 0) continue;
-    if(vx * vx + vy * vy + vz * vz - t * t < R2) return true;
+    const d2 = vx * vx + vy * vy + vz * vz - t * t;
+    if(d2 >= R2) continue;
+    const tHit = t - Math.sqrt(R2 - d2);      // 进入这根草可点范围的最近距离
+    if(tHit < best) best = tHit;
   }
-  return false;
+  if(best === Infinity) return false;
+  /* 遮挡：只测到海草之前的这段射线，命中任何实体就不算 */
+  const blockers = [];
+  if(typeof cityGroup !== "undefined") blockers.push(cityGroup);
+  if(typeof parkGroup !== "undefined") blockers.push(parkGroup);
+  if(typeof isle !== "undefined") blockers.push(isle);
+  if(typeof capMesh !== "undefined") blockers.push(capMesh);
+  if(!blockers.length) return true;
+  const prevFar = raycaster.far;
+  raycaster.far = Math.max(.05, best - .04);
+  const hits = raycaster.intersectObjects(blockers, true);
+  raycaster.far = prevFar;
+  for(const h of hits){
+    if(h.object === sea) continue;             // 半透明海面不算遮挡
+    if(h.distance < best - .04) return false;
+  }
+  return true;
 }
 function renderWeedCredit(){
   const zh = LANG !== "en";
@@ -5588,11 +5976,14 @@ function loop(ts){
 
   if(S && S.started && !S.paused && (!S.over || S.watch)){
     simulate(dt * GAME_SPEED * TS);
+    updateGrowth(dt);
   }
   updateCam(dt);
   updateSea(t);
   updateSmoke(dt);
   updateDemolition(dt);
+  updateCranes(t);
+  updateSplash(dt);
   if(S && S.started){
     syncDragons();
     updateDragons(dt, t);
@@ -5746,7 +6137,7 @@ function bind(){
     }
     if(e.key === " "){ e.preventDefault(); togglePause(); }
     if(e.key === "v" || e.key === "V") setCam("park");
-    if(e.key === "Escape"){ closePanel(); pendingFac = null; }
+    if(e.key === "Escape"){ closePanel(); pendingFac = null; pendingSug = null; }
     if(e.key === "r" || e.key === "R") setCam("iso");
   });
 }
@@ -5760,7 +6151,7 @@ function startGame(saved){
   if(S.title) S.title = titleFor(S.level);
   $("intro").style.display = "none";
   syncPlayBtn();
-  sel = null; pendingFac = null;
+  sel = null; pendingFac = null; pendingSug = null;
   rebuildCity();
   fillPark();
   paintLand();
@@ -5785,7 +6176,7 @@ function resetGame(){
   for(const c of cats){ scene.remove(c.model); }
   cats.length = 0;
   if(typeof refreshPlotParticles === 'function') refreshPlotParticles();
-  S = null; lastEnd = null; pendingSave = null;
+  S = null; lastEnd = null; pendingSave = null; pendingFac = null; pendingSug = null;
   document.body.classList.remove("watching");
   const wb = $("watchBar"); if(wb) wb.classList.remove("on");
   syncResumeBtn();
