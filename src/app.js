@@ -442,8 +442,7 @@ let panelTab = "economic";
    音效系统（Web Audio 现场合成，不塞音频文件）
    ========================================================= */
 const SFX = (function(){
-  let ctx = null, muted = true;   // 默认静音：用户点右下角声音按钮才开声
-  try{ muted = localStorage.getItem("ld3_sfx") !== "on"; }catch(e){}
+  let ctx = null, muted = true;   // 每次打开强制静音：必须用户亲手点声音按钮才出声（这一下也顺便解锁音频，片头才有声）
   function ensure(){
     if(ctx) return ctx;
     try{
@@ -483,7 +482,6 @@ const SFX = (function(){
   }
   function toggle(){
     muted = !muted;
-    try{ localStorage.setItem("ld3_sfx", muted ? "off" : "on"); }catch(e){}
     syncSfxBtn();
     if(!muted){
       play("ui");
