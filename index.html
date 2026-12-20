@@ -1575,6 +1575,19 @@ function cellType(gx,gy){
   if(gx%3===0 || gy%3===0) return "road";
   return "plot";
 }
+/* 临路朝向：门脸/招牌在本地 +Z 面。每个地块恰好两边临路（gx%3===0 / gy%3===0），
+   随机挑一条转过去，门口不会正对邻楼/高塔。保留一点小抖动当自然感。 */
+function facingRotation(gx, gy){
+  let base;
+  if(hash2(gx, gy, 27) < .5){
+    /* 朝 Z 向的路：gy%3===1 → 路在 -Z(gy-1)；gy%3===2 → 路在 +Z(gy+1) */
+    base = (gy % 3 === 1) ? Math.PI : 0;
+  }else{
+    /* 朝 X 向的路：gx%3===1 → 路在 -X(gx-1)；gx%3===2 → 路在 +X(gx+1) */
+    base = (gx % 3 === 1) ? -Math.PI/2 : Math.PI/2;
+  }
+  return base + (hash2(gx, gy, 5) - .5) * .12;
+}
 let landDirty = true;
 function paintLand(){
   const hab = S ? S.habitat/100 : 1;
@@ -2184,7 +2197,7 @@ function rebuildCity(){
     const d = fd(f.type); if(!d) continue;
     const g = makeBuilding(d, f.gx, f.gy, 1);
     g.position.set(wx(f.gx), 0, wz(f.gy));
-    g.rotation.y = (hash2(f.gx,f.gy,5) - .5) * .12;
+    g.rotation.y = facingRotation(f.gx, f.gy);
     cityGroup.add(g);
     structs.set(f.gx+","+f.gy, g);
     markTop(f.gx, f.gy, g.userData.topH || ((d.b.h||0) + 1.2));
@@ -2198,7 +2211,7 @@ function rebuildCity(){
     const p = cl(1 - b.p/total, .02, 1);
     const g = makeBuilding(d, b.gx, b.gy, p);
     g.position.set(wx(b.gx), 0, wz(b.gy));
-    g.rotation.y = (hash2(b.gx, b.gy, 5) - .5) * .12;
+    g.rotation.y = facingRotation(b.gx, b.gy);
     g.userData.grow = p;
     cityGroup.add(g);
     structs.set(b.gx+","+b.gy, g);
