@@ -4,12 +4,12 @@
 const $ = id => document.getElementById(id);
 
 /* =========================================================
-   i18n & 主题：默认英文 + 深色；切换结果存 localStorage
+   i18n & 主题：每次打开都回到默认 英文 + 深色，不持久化任何设定
    ========================================================= */
 let LANG = "en", THEME = "dark";
+/* 清掉历史版本遗留的 localStorage 键，保证"不存任何东西到下一次打开" */
 try{
-  const _sl = localStorage.getItem("ld3_lang"); if(_sl === "zh" || _sl === "en") LANG = _sl;
-  const _st = localStorage.getItem("ld3_theme"); if(_st === "light" || _st === "dark") THEME = _st;
+  ["ld3_lang","ld3_theme","ld3_sfx","ld3_save","ld3_taught"].forEach(k=>localStorage.removeItem(k));
 }catch(e){}
 const tr = (zh, en) => LANG === "en" ? en : zh;
 
@@ -150,7 +150,6 @@ function applyTheme(){
 }
 function toggleTheme(){
   THEME = THEME === "dark" ? "light" : "dark";
-  try{ localStorage.setItem("ld3_theme", THEME); }catch(e){}
   applyTheme();
 }
 function syncPlayBtn(){
@@ -189,7 +188,6 @@ function applyLangUI(keepOver){
 }
 function toggleLang(){
   LANG = LANG === "en" ? "zh" : "en";
-  try{ localStorage.setItem("ld3_lang", LANG); }catch(e){}
   applyLangUI();
 }
 const cl = (v,a,b) => Math.max(a, Math.min(b, v));
@@ -4967,7 +4965,6 @@ function setShareLang(lang){
   if(lang !== "zh" && lang !== "en") return;
   if(LANG !== lang){
     LANG = lang;
-    try{ localStorage.setItem("ld3_lang", lang); }catch(e){}
     applyLangUI(true);
   }
   refreshShareModal();
@@ -4976,7 +4973,6 @@ function setShareTone(tone){
   if(tone !== "dark" && tone !== "light") return;
   if(THEME !== tone){
     THEME = tone;
-    try{ localStorage.setItem("ld3_theme", tone); }catch(e){}
     applyTheme();
   }
   refreshShareModal();
