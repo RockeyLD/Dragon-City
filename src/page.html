@@ -307,6 +307,12 @@ svg{display:block}
 .fc.idle{border-left:2.5px solid var(--soft-bd)}
 .fc.lk{opacity:.42;cursor:not-allowed}
 .fc.lk:hover{border-color:var(--fc-lk-line);background:var(--soft-bg)}
+/* 跟做引导：当前该点的那张卡片，描边呼吸 */
+.fc.coach-hi{animation:coachCard 1.5s ease-in-out infinite}
+@keyframes coachCard{
+  0%,100%{border-color:var(--c2);box-shadow:0 0 0 0 rgba(43,224,255,.0)}
+  50%{border-color:var(--c2);box-shadow:0 0 0 2px rgba(43,224,255,.42)}
+}
 /* 已建 / 在建：灰底斜纹带，不用读字也一眼看出「这座已经占掉名额」 */
 .fc.built{opacity:1;cursor:not-allowed;border-color:var(--line);border-left-color:var(--soft-bd);
   background:repeating-linear-gradient(-45deg,var(--stripe-a) 0 7px,var(--stripe-b) 7px 14px)}
@@ -441,6 +447,23 @@ html[data-theme="light"] .brand .bd use,html[data-theme="light"] .banner use{fil
 #over .cr-row b{font-weight:600;color:var(--film-txt);text-align:right;font-variant-numeric:tabular-nums}
 #over .cr-row em{font-style:normal;color:var(--film-dim);font-size:10px;margin-left:4px}
 #over .cr-hist{max-width:560px;margin:0 auto;text-align:left}
+/* 市长成绩单 */
+#over .cr-report{max-width:520px;margin:0 auto;text-align:left}
+#over .cr-grade{display:flex;align-items:center;gap:16px;padding:12px 16px;border:1px solid var(--line2);border-radius:12px;background:var(--soft-bg)}
+#over .cr-grade .gl{font-size:56px;font-weight:900;line-height:1;letter-spacing:1px;flex:none;width:62px;text-align:center}
+#over .cr-grade.g-S .gl{color:var(--gold)}
+#over .cr-grade.g-A .gl{color:var(--c2)}
+#over .cr-grade.g-B .gl{color:var(--up)}
+#over .cr-grade.g-C .gl{color:var(--film-dim)}
+#over .cr-grade .gi b{display:block;font-size:15px;font-weight:800;color:var(--film-txt);letter-spacing:1px;margin-bottom:3px}
+#over .cr-grade .gi p{margin:0;font-size:10.5px;line-height:1.7;color:var(--film-body)}
+#over .cr-peaks{display:flex;gap:8px;margin-top:10px}
+#over .cr-peaks>div{flex:1;text-align:center;padding:9px 4px;border:1px solid var(--film-track);border-radius:8px}
+#over .cr-peaks em{display:block;font-style:normal;font-size:9.5px;color:var(--film-dim);letter-spacing:.6px;margin-bottom:3px}
+#over .cr-peaks b{font-size:20px;font-weight:800;color:var(--film-txt);font-variant-numeric:tabular-nums}
+#over .cr-peaks span{font-size:9.5px;color:var(--film-dim);margin-left:2px}
+#over .cr-hist.sm{margin-top:14px}
+#over .cr-lb{font-size:9.5px;color:var(--film-dim);letter-spacing:1px;margin-bottom:4px}
 #over .cr-chart svg{display:block;width:100%;height:auto;overflow:visible}
 #over .cr-chart .grid{stroke:var(--film-track);stroke-width:1}
 #over .cr-chart .grid.zero{stroke:var(--film-line2);stroke-width:1}
@@ -649,6 +672,7 @@ body.watching #saveBtn{opacity:.4;cursor:default}
 #coach .cb{display:flex;gap:7px;margin-top:10px}
 #coach .cb button{flex:1;font-size:11px;padding:7px;border-radius:7px;border:1px solid var(--line);color:var(--mut)}
 #coach .cb .nx{background:linear-gradient(135deg,var(--c1),var(--c2));color:var(--on-accent);font-weight:800;border:none}
+#coach .cb .nx.wait{opacity:.5;pointer-events:none}
 
 /* 浅色：品牌 logo 保持原色（青蓝），垫深色底牌保证可读 */
 html[data-theme="light"] .brand .bd{background:linear-gradient(135deg,#eaf7fd,#cfeefa);box-shadow:0 0 0 1px rgba(12,120,160,.28),0 2px 8px rgba(23,74,102,.12);border-radius:6px;padding:3px 6px;box-sizing:content-box;filter:none}

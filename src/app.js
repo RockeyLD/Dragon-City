@@ -3540,6 +3540,31 @@ hoverEdge.position.y = 0.085;
 hoverEdge.visible = false;
 scene.add(hoverEdge);
 
+/* 跟做引导的世界标记：目标地块 / 龙栖林上的呼吸光环 + 光柱 */
+const coachMarker = new THREE.Group();
+const coachRing = new THREE.Mesh(
+  new THREE.RingGeometry(T*.34, T*.44, 40),
+  new THREE.MeshBasicMaterial({color:0x2be0ff, transparent:true, opacity:.85, side:THREE.DoubleSide, depthWrite:false})
+);
+coachRing.rotation.x = -Math.PI/2;
+coachRing.position.y = .12;
+coachMarker.add(coachRing);
+const coachBeam = new THREE.Mesh(
+  new THREE.CylinderGeometry(T*.30, T*.30, 2.8, 24, 1, true),
+  new THREE.MeshBasicMaterial({color:0x2be0ff, transparent:true, opacity:.10, side:THREE.DoubleSide, depthWrite:false})
+);
+coachBeam.position.y = 1.4;
+coachMarker.add(coachBeam);
+coachMarker.visible = false;
+scene.add(coachMarker);
+function updateCoachMarker(t){
+  if(!coachMarker.visible) return;
+  const s = 1 + Math.sin(t*2.6)*.06;
+  coachRing.scale.setScalar(s);
+  coachRing.material.opacity = .55 + Math.sin(t*2.6)*.25;
+  coachBeam.material.opacity = .07 + Math.sin(t*2.6)*.04;
+}
+
 function pickGrid(cx, cy){
   const r = canvas.getBoundingClientRect();
   ndc.x = ((cx-r.left)/r.width)*2 - 1;
@@ -3627,6 +3652,10 @@ function pickAt(cx, cy){
   }
   sel = cell;
   openPanel();
+  /* 引导步骤1：必须点到那块高亮空地才算过关 */
+  if(coachStep === 0 && coachCell && cell.gx === coachCell.gx && cell.gy === coachCell.gy){
+    coachAdvance(1);
+  }
 }
 
 /* =========================================================
@@ -3891,6 +3920,11 @@ function syncFacList(){
 function renderFacList(){
   const el = $("flist"); if(!el) return;
   facListSig = facListSignature();
+  /* 引导步骤2：在当前分类里挑一张能建的卡做高亮目标 */
+  if(coachStep === 1){
+    const ok = DATA.facilities.find(f => f.cat===panelTab && !builtOne(f.id) && reqOk(f) && (!f.minGDP||S.gdp>=f.minGDP) && S.budget>=f.cost);
+    coachFacId = ok ? ok.id : null;
+  }
   el.innerHTML = DATA.facilities.filter(f=>f.cat===panelTab).map(f=>{
     const one = builtOne(f.id);
     const lock = one || !reqOk(f) || (f.minGDP && S.gdp < f.minGDP) || S.budget < f.cost;
@@ -3905,7 +3939,8 @@ function renderFacList(){
     const water = heal && (f.waterY||0) > (f.habY||0);
     const tag = bad ? tr("伤龙","Harms Long Dragons") : heal ? (water?tr("净水","Cleans water"):tr("护林","Grove-friendly")) : (f.boost||0) <= 0 ? tr("不赚钱","No profit") : tr("赚钱","Profitable");
     const tone = bad ? "harm" : heal ? "heal" : (f.boost||0) <= 0 ? "idle" : "money";
-    return `<div class="fc ${tone} ${lock?"lk":""}${one?" built":""}" data-fac="${f.id}">
+    const hi = coachStep===1 && coachFacId===f.id ? " coach-hi" : "";
+    return `<div class="fc ${tone} ${lock?"lk":""}${one?" built":""}${hi}" data-fac="${f.id}">
       <div class="fic"><svg><use href="#i-${f.cat==="eco"?"leaf":f.cat==="industrial"?"factory":"build"}"/></svg></div>
       <div style="flex:1">
         <div class="fx">${fName(f)}</div>
@@ -3962,6 +3997,8 @@ function doBuild(id, gx, gy, sugId){
                 `Economy +${Math.round((d.boost||0)*econK(df0)*100)/100}% · Build time ${Math.max(.1,years/3).toFixed(1)} yr`);
   if(deal) eff += tr(` · 补贴后 ¥${cost} 亿 · ${years} 年完工`, ` · ¥${cost} ×100M after subsidy · ${years} yr`);
   toast(tr("已开工 · ","Started · ") + fName(d) + (deal ? tr("（部门扶持）"," (dept. backed)") : ""), `${String.fromCharCode(65+gx)}${gy+1} ${tr("地块","plot")} · ${eff}`);
+  /* 引导步骤2：成功开工任意建筑就过关 */
+  if(coachStep === 1) coachAdvance(2);
 }
 /* 因果链：拆掉某个设施时，所有（直接或间接）以前置条件依赖它的建筑也一并失效 */
 function demolishCascade(type){
@@ -4409,7 +4446,7 @@ function doReview(){
   S.level = lv;
   S.title = titleFor(lv);
   if(sc.total > S.best) S.best = sc.total;
-  S.history.push({y:Math.floor(S.year), gdp:Math.round(S.gdp), pop:Math.round(S.pop), hab:Math.round(S.habitat)});
+  S.history.push({y:Math.floor(S.year), gdp:Math.round(S.gdp), pop:Math.round(S.pop), hab:Math.round(S.habitat), sc:Math.round(sc.total), lv});
   S.lowYears = sc.total < 50 ? S.lowYears+1 : 0;
   /* 考评不及格要掏钱整改：及格线 60，差多少罚多少 */
   let fine = 0;
@@ -4617,6 +4654,51 @@ function historyChart(hist, endY){
     <div class="cr-note">${tr("三条线都按各自满分折算成 0–100，同高即同等“满”；看哪条先塌、哪条在补偿，就知道这一百年平衡找得怎么样。","All three lines are scaled to 0–100 of their own full marks; equal height means equally full. Watch which line breaks first and which one props the others up.")}</div>`;
   return `<div class="cr-chart">${svg}${legend}</div>`;
 }
+/* 市长成绩单：评级轨迹 + 峰值/谷值 + 总评等级 + 结语 */
+function finalGrade(sc, hist, endY){
+  /* 总评：看峰值分数、龙群峰值、是否提前结束、终局等级 */
+  const reviews = hist.filter(h => h && h.sc != null);
+  const peak = reviews.length ? Math.max(...reviews.map(h=>h.sc)) : Math.round(sc.total);
+  const popPeak = hist.length ? Math.max(...hist.map(h=>h.pop||0)) : Math.round(S.pop);
+  const early = !!(S.fired || S.over && endY < DATA.endYear);
+  let g;
+  if(peak >= 85 && popPeak >= 80 && !early) g = "S";
+  else if(peak >= 72 && popPeak >= 55 && !early) g = "A";
+  else if(peak >= 58 && !early) g = "B";
+  else g = "C";
+  const info = {
+    S:{n:tr("龙城传奇","Dragon Legend"), d:tr("经济与龙群双双登顶，这一百年会被人记住。","Economy and Long Dragons both peaked — this century will be remembered.")},
+    A:{n:tr("人和龙兴","Prosperous Harmony"), d:tr("城与龙都过得不错，几处遗憾无碍大局。","Both city and dragons fared well; a few regrets never overshadowed it.")},
+    B:{n:tr("守成之城","Steady Stewardship"), d:tr("撑住了场面，只是龙群没能真正回来。","You held the line, though the dragons never truly returned.")},
+    C:{n:tr("任重道远","A Long Road Ahead"), d:tr("账本合上了，这座城还有得忙。","The books are closed; this city still has work ahead.")}
+  }[g];
+  return {g, peak, popPeak, early, ...info};
+}
+function gradeChart(reviews, endY){
+  const pts = [...new Map(reviews.map(h=>[h.y,h])).values()].sort((a,b)=>a.y-b.y);
+  if(pts.length < 2) return "";
+  const y0 = DATA.startYear, y1 = Math.max(endY, pts[pts.length-1].y);
+  const W=520,H=126,ML=30,MR=10,MT=10,MB=22, VW=ML+W+MR, VH=MT+H+MB;
+  const px = y => ML + (y-y0)/(y1-y0)*W;
+  const py = v => MT + (1-cl(v,0,100)/100)*H;
+  let g="";
+  for(const v of [0,50,100]){
+    g += `<line class="grid${v===0?" zero":""}" x1="${ML}" y1="${py(v).toFixed(1)}" x2="${ML+W}" y2="${py(v).toFixed(1)}"/>`
+       + `<text x="${ML-6}" y="${(py(v)+3).toFixed(1)}" text-anchor="end">${v}</text>`;
+  }
+  const span=y1-y0, step=span>60?20:span>30?10:5, ticks=[];
+  for(let y=y0;y<=y1+1e-6;y+=step) ticks.push(Math.round(y));
+  if(ticks[ticks.length-1]!==y1 && y1-ticks[ticks.length-1]<step*.55) ticks.pop();
+  for(const y of ticks){
+    const x=px(y).toFixed(1);
+    g += `<line class="tick" x1="${x}" y1="${MT+H}" x2="${x}" y2="${MT+H+4}"/>`
+       + `<text x="${x}" y="${MT+H+16}" text-anchor="${y===y0?"start":(y1-y<step*.6?"end":"middle")}">${y}</text>`;
+  }
+  const seq=pts.map(h=>`${px(h.y).toFixed(1)},${py(h.sc).toFixed(1)}`);
+  let dots="";
+  for(const h of pts) dots += `<circle class="dot gdp" cx="${px(h.y).toFixed(1)}" cy="${py(h.sc).toFixed(1)}" r="2.4"/>`;
+  return `<div class="cr-chart"><svg class="cr-svg" viewBox="0 0 ${VW} ${VH}" role="img" aria-label="${tr("历次五年评级分数走势","Line chart of five-year review scores")}">${g}<polyline class="ln gdp" points="${seq.join(" ")}"/>${dots}</svg></div>`;
+}
 /* 终局片尾：滚动字幕 + 剪影。silent=true 只静默重铺（done 屏），不显示也不播动画（观景中切语言用） */
 function renderOver(silent){
   if(!lastEnd || !S) return;
@@ -4645,6 +4727,11 @@ function renderOver(silent){
   const bar = (label, v) => `<div class="cr-bar"><span>${label}</span><i><u style="width:${cl(v,0,100).toFixed(0)}%"></u></i><b>${Math.round(v)}</b></div>`;
   const credit = (k, v) => `<div class="cr-credit"><span>${k}</span><b>${v}</b></div>`;
   const chartHtml = historyChart(hist, endY);
+  const reviews = hist.filter(h => h && h.sc != null);
+  const grade = finalGrade(sc, hist, endY);
+  const gradeChartHtml = gradeChart(reviews, endY);
+  const habMin = hist.length ? Math.min(...hist.map(h=>h.hab!=null?h.hab:100)) : Math.round(S.habitat);
+  const popPeak = grade.popPeak;
 
   const html = `
     <div class="cr-logo"><svg class="banner" viewBox="0 0 103.0466 26.80559" preserveAspectRatio="xMidYMid meet"><use href="#ldLogo"/></svg></div>
@@ -4680,6 +4767,20 @@ function renderOver(silent){
       <div class="cr-row"><span>${tr("任期","Time in office")}</span><b>${span}${tr(" 年"," yrs")}</b></div>
       <div class="cr-row"><span>${tr("建成建筑","Buildings built")}</span><b>${facs.length}${tr(" 座","")}</b></div>
       <div class="cr-row"><span>${tr("拆除旧楼","Old buildings cleared")}</span><b>${(S.cleared || []).length}${tr(" 栋","")}</b></div>
+    </div>
+
+    <div class="cr-rule"></div>
+    <div class="cr-h sm">${tr("市长成绩单","Mayor's Report Card")}</div>
+    <div style="height:12px"></div>
+    <div class="cr-report">
+      <div class="cr-grade g-${grade.g}"><span class="gl">${grade.g}</span>
+        <div class="gi"><b>${grade.n}</b><p>${grade.d}</p></div></div>
+      <div class="cr-peaks">
+        <div><em>${tr("最高评级","Best Review")}</em><b>${grade.peak}</b><span>/ 100</span></div>
+        <div><em>${tr("龙群峰值","Peak Dragons")}</em><b>${popPeak}</b><span>${tr(" 条","")}</span></div>
+        <div><em>${tr("林地最低","Lowest Forest")}</em><b>${habMin}</b><span>%</span></div>
+      </div>
+      ${gradeChartHtml ? `<div class="cr-hist sm"><div class="cr-lb">${tr("历次评级 · 五年一次","Reviews · Every Five Years")}</div>${gradeChartHtml}</div>` : ""}
     </div>
 
     <div class="cr-rule"></div>
@@ -5233,6 +5334,7 @@ function loop(ts){
   }
   updatePlotParticles(dt, t);
   updateOceanFx(dt, t);
+  updateCoachMarker(t);
   if(motesPts){
     const pa = motesPts.geometry.attributes.position;
     for(let i=0;i<pa.count;i++){
@@ -5315,25 +5417,69 @@ function togglePause(){
 /* =========================================================
    玩法速查 / 三步引导
    ========================================================= */
+/* 跟做式引导：每步必须做出动作才推进（跳过按钮始终保留，避免卡死） */
 const COACH = [
-  {tip:()=>tr("引导 1 / 3","Guide 1 / 3"), t:()=>tr(`先练手：<b>点画面里一块空地</b>（空着的格子），右侧会列出能建的东西。`,
-     `Warm-up: <b>click an empty plot in the view</b> (a blank tile), and the buildings you can construct will be listed on the right.`)},
-  {tip:()=>tr("引导 2 / 3","Guide 2 / 3"), t:()=>tr(`选一个建筑，它就原地开工。<b>工坊、砖窑、采石场伤龙</b>——离龙栖林越近掉得越快。`,
-     `Pick a building and work starts on the spot. <b>Workshops, brick kilns and quarries harm Long Dragons</b> — the closer to the Long Dragon Grove, the faster they fall.`)},
-  {tip:()=>tr("引导 3 / 3","Guide 3 / 3"), t:()=>tr(`想留龙：把污染挪到城外，再种<b>护林 / 修湖 / 龙巢</b>。每 5 年评级，2026 结算，龙归零就提前结束。`,
-     `To keep the Long Dragons: move polluters out of town, then plant <b>groves / dig lakes / build a hatchery</b>. A rating every 5 years, settlement in 2026; if the Long Dragons hit zero, it ends early.`)}
+  {tip:()=>tr("引导 1 / 3 · 点一下","Guide 1 / 3 · Click"), t:()=>tr(`点<b>发光高亮的那块空地</b>——右侧会列出能建的东西。`,
+     `<b>Click the highlighted glowing empty plot</b> — the buildings you can construct will appear on the right.`)},
+  {tip:()=>tr("引导 2 / 3 · 建一个","Guide 2 / 3 · Build"), t:()=>tr(`在右侧列表里<b>点高亮的建筑</b>，它就原地开工。工坊砖窑伤龙，离林子越近掉得越快。`,
+     `<b>Click the highlighted building</b> in the list on the right and work starts. Workshops and kilns harm the Long Dragons — the closer to the grove, the faster they fall.`)},
+  {tip:()=>tr("引导 3 / 3 · 记住这片林","Guide 3 / 3 · Remember the grove"), t:()=>tr(`发光的就是<b>龙栖林</b>——龙的家。污染挪远点、多种护林修湖，它们才留得住。每 5 年评级，2026 结算。点「开始玩」自由发挥。`,
+     `The glowing area is the <b>Long Dragon Grove</b> — the dragons' home. Keep pollution away, plant groves and dig lakes, and they'll stay. Ratings every 5 years, settlement in 2026. Click “Start Playing” to take over.`)}
 ];
 let coachStep = -1;
+let coachCell = null;     // 步骤1高亮的空地 {gx,gy}
+let coachFacId = null;    // 步骤2高亮的建筑 id
+function coachPickCell(){
+  /* 找一块真正能建、离林子中等距离、镜头看得见的空地 */
+  let best = null, bestScore = -1e9;
+  for(let gy=0;gy<N;gy++) for(let gx=0;gx<N;gx++){
+    if(!canBuildAt(gx,gy)) continue;
+    const d = Math.hypot(gx-PARK_CX, gy-PARK_CY);
+    if(d < 2.2 || d > 6) continue;
+    const score = -Math.abs(d-3.6) + hash2(gx,gy,41)*.7;
+    if(score > bestScore){ bestScore = score; best = {gx,gy}; }
+  }
+  return best;
+}
 function showCoach(i){
   if(!COACH[i]) return hideCoach();
   coachStep = i;
   $("coachTip").textContent = COACH[i].tip();
   $("coachTxt").innerHTML = COACH[i].t();
-  $("coachNext").textContent = i === COACH.length-1 ? tr("开始玩","Start Playing") : tr("下一步","Next");
+  $("coachNext").textContent = i === COACH.length-1 ? tr("开始玩","Start Playing") : tr("跟着做 →","Follow the steps →");
+  $("coachNext").classList.toggle("wait", i < COACH.length-1);
   $("coach").classList.add("on");
+  coachMarker.visible = true;
+  if(i === 0){
+    coachCell = coachPickCell();
+    if(coachCell){
+      coachMarker.position.set(wx(coachCell.gx), 0, wz(coachCell.gy));
+      coachMarker.scale.setScalar(1);
+      cam.tx = wx(coachCell.gx); cam.tz = wz(coachCell.gy);
+      cam.dist = 34; cam.pol = .92;
+    }
+  } else if(i === 1){
+    coachMarker.visible = false;   // 步骤2高亮在面板卡片上，不在场景
+    coachFacId = null;
+    /* 面板是先渲染再推进步骤的，这里重刷一次才能把高亮卡片加上 */
+    const p = $("panel");
+    if(p && !p.classList.contains("hide")) renderFacList();
+  } else if(i === 2){
+    coachCell = null;
+    coachMarker.position.set(wx(PARK_CX), 0, wz(PARK_CY));
+    coachMarker.scale.setScalar(5.2);
+    setCam("park");
+  }
+}
+/* 引导步骤推进：只有完成对应动作才调用 */
+function coachAdvance(to){
+  if(coachStep < 0) return;
+  if(to === 1 && coachStep === 0){ showCoach(1); }
+  else if(to === 2 && coachStep === 1){ showCoach(2); }
 }
 function hideCoach(seen){
-  coachStep = -1;
+  coachStep = -1; coachCell = null; coachFacId = null;
+  coachMarker.visible = false;
   $("coach").classList.remove("on");
   if(seen) try{ localStorage.setItem("ld3_taught", "1"); }catch(e){}
 }
@@ -5363,8 +5509,7 @@ function bind(){
   $("helpClose").onclick = closeHelp;
   $("help").onclick = e => { if(e.target.id === "help") closeHelp(); };
   $("coachNext").onclick = () => {
-    if(coachStep >= COACH.length-1) hideCoach(true);
-    else showCoach(coachStep+1);
+    if(coachStep === COACH.length-1) hideCoach(true);   // 只有最后一步「开始玩」可点
   };
   $("coachSkip").onclick = () => hideCoach(true);
 
