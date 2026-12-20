@@ -4645,6 +4645,32 @@ function finalGrade(sc, hist, endY){
   }[g];
   return {g, peak, popPeak, early, ...info};
 }
+/* 历次五年评级折线 */
+function gradeChart(reviews, endY){
+  const pts = [...new Map(reviews.map(h=>[h.y,h])).values()].sort((a,b)=>a.y-b.y);
+  if(pts.length < 2) return "";
+  const y0 = DATA.startYear, y1 = Math.max(endY, pts[pts.length-1].y);
+  const W=520,H=126,ML=30,MR=10,MT=10,MB=22, VW=ML+W+MR, VH=MT+H+MB;
+  const px = y => ML + (y-y0)/(y1-y0)*W;
+  const py = v => MT + (1-cl(v,0,100)/100)*H;
+  let g="";
+  for(const v of [0,50,100]){
+    g += `<line class="grid${v===0?" zero":""}" x1="${ML}" y1="${py(v).toFixed(1)}" x2="${ML+W}" y2="${py(v).toFixed(1)}"/>`
+       + `<text x="${ML-6}" y="${(py(v)+3).toFixed(1)}" text-anchor="end">${v}</text>`;
+  }
+  const span=y1-y0, step=span>60?20:span>30?10:5, ticks=[];
+  for(let y=y0;y<=y1+1e-6;y+=step) ticks.push(Math.round(y));
+  if(ticks[ticks.length-1]!==y1 && y1-ticks[ticks.length-1]<step*.55) ticks.pop();
+  for(const y of ticks){
+    const x=px(y).toFixed(1);
+    g += `<line class="tick" x1="${x}" y1="${MT+H}" x2="${x}" y2="${MT+H+4}"/>`
+       + `<text x="${x}" y="${MT+H+16}" text-anchor="${y===y0?"start":(y1-y<step*.6?"end":"middle")}">${y}</text>`;
+  }
+  const seq=pts.map(h=>`${px(h.y).toFixed(1)},${py(h.sc).toFixed(1)}`);
+  let dots="";
+  for(const h of pts) dots += `<circle class="dot gdp" cx="${px(h.y).toFixed(1)}" cy="${py(h.sc).toFixed(1)}" r="2.4"/>`;
+  return `<div class="cr-chart"><svg class="cr-svg" viewBox="0 0 ${VW} ${VH}" role="img" aria-label="${tr("历次五年评级分数走势","Line chart of five-year review scores")}">${g}<polyline class="ln gdp" points="${seq.join(" ")}"/>${dots}</svg></div>`;
+}
 /* 终局片尾：滚动字幕 + 剪影。silent=true 只静默重铺（done 屏），不显示也不播动画（观景中切语言用） */
 function renderOver(silent){
   if(!lastEnd || !S) return;
@@ -4673,7 +4699,9 @@ function renderOver(silent){
   const bar = (label, v) => `<div class="cr-bar"><span>${label}</span><i><u style="width:${cl(v,0,100).toFixed(0)}%"></u></i><b>${Math.round(v)}</b></div>`;
   const credit = (k, v) => `<div class="cr-credit"><span>${k}</span><b>${v}</b></div>`;
   const chartHtml = historyChart(hist, endY);
+  const reviews = hist.filter(h => h && h.sc != null);
   const grade = finalGrade(sc, hist, endY);
+  const gradeChartHtml = gradeChart(reviews, endY);
   const habMin = hist.length ? Math.min(...hist.map(h=>h.hab!=null?h.hab:100)) : Math.round(S.habitat);
   const popPeak = grade.popPeak;
 
@@ -4724,6 +4752,7 @@ function renderOver(silent){
         <div><em>${tr("龙群峰值","Peak Dragons")}</em><b>${popPeak}</b><span>${tr(" 条","")}</span></div>
         <div><em>${tr("林地最低","Lowest Forest")}</em><b>${habMin}</b><span>%</span></div>
       </div>
+      ${gradeChartHtml ? `<div class="cr-hist sm"><div class="cr-lb">${tr("历次评级 · 五年一次","Reviews · Every Five Years")}</div>${gradeChartHtml}</div>` : ""}
     </div>
 
     <div class="cr-rule"></div>
