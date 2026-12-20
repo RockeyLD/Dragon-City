@@ -920,10 +920,43 @@ function makeBuilding(fac, gx, gy, progress){
   const seed = gx*13+gy;
 
   if(H <= 0.05){
-    /* 纯绿地 */
-    grp.add(makeTree(-W*.22, 0, -D*.18, 1.0, seed));
-    grp.add(makeTree(W*.24, 0, D*.2, .82, seed+3));
-    grp.add(makeTree(W*.05, 0, -D*.34, .7, seed+7));
+    /* 无实体楼面的绿地：花园和龙栖林要一眼分得开，别都是三棵树 */
+    if(fac.id === "grove"){
+      /* 龙栖林：密林 + 灌木丛 + 落叶，树多而杂 */
+      const spots = [[-.28,-.26,1.0],[.26,-.22,.86],[-.22,.24,.92],[.28,.26,.78],[.02,-.02,.70],[-.04,.04,.62]];
+      spots.forEach(([sx,sz,sc],i)=>grp.add(makeTree(sx*W, sz*D, sc, seed+i*3)));
+      for(let i=0;i<5;i++){
+        const a = hash2(seed,i+31)*Math.PI*2, rr = .18 + hash2(seed,i+34)*.20;
+        const bu = new THREE.Mesh(GEO.sph, i%2 ? MAT.leafB : MAT.leafA);
+        bu.scale.set(.55,.36,.55);
+        bu.position.set(Math.cos(a)*W*rr, .30, Math.sin(a)*D*rr);
+        bu.castShadow = true; grp.add(bu);
+      }
+      /* 林间石径 */
+      for(let i=0;i<3;i++){
+        const p = new THREE.Mesh(GEO.box, MAT.stone);
+        p.scale.set(W*.34, .05, D*.12); p.position.set(0, .06, (i-1)*D*.22);
+        grp.add(p);
+      }
+    } else {
+      /* 城中花园：两棵修剪树 + 中央喷泉 + 四色花坛 + 环形小径 */
+      grp.add(makeTree(-W*.30, -D*.28, .82, seed));
+      grp.add(makeTree(W*.30, D*.28, .74, seed+3));
+      const rim = new THREE.Mesh(GEO.cyl, MAT.stone);
+      rim.scale.set(W*.30, .22, D*.30); rim.position.y = .16; grp.add(rim);
+      const water = new THREE.Mesh(GEO.cyl, MAT.water);
+      water.scale.set(W*.24, .24, D*.24); water.position.y = .28; grp.add(water);
+      const jet = new THREE.Mesh(GEO.cyl, MAT.white);
+      jet.scale.set(.10, 1.1, .10); jet.position.y = .84; grp.add(jet);
+      const fcols = [MAT.red, MAT.gold, MAT.white, MAT.leafB];
+      for(let i=0;i<8;i++){
+        const a = i*Math.PI/4, rr = .40;
+        const f = new THREE.Mesh(GEO.sph, fcols[i%4]);
+        f.scale.set(.22,.18,.22);
+        f.position.set(Math.cos(a)*W*rr, .16, Math.sin(a)*D*rr);
+        grp.add(f);
+      }
+    }
     grp.updateMatrixWorld(true);
     const bbG = new THREE.Box3().setFromObject(grp);
     grp.userData.topH = isFinite(bbG.max.y) ? bbG.max.y : 3.2;
