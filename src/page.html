@@ -384,7 +384,15 @@ svg{display:block}
 #op .op-word .op-rule{width:54px;height:1px;margin:4px 0 3px;background:linear-gradient(90deg,transparent,var(--c2) 20%,var(--c2) 80%,transparent)}
 #op .op-word .op-w2{font-size:9.5px;letter-spacing:2.4px;text-indent:2.4px;line-height:1.2;color:var(--op-gold)}
 #op .op-word .op-w2 b{font-weight:700;letter-spacing:2.8px}
-#op .op-hint{position:absolute;right:22px;bottom:16px;font-size:10.5px;letter-spacing:1.4px;color:var(--op-hint);z-index:2;pointer-events:none}
+#op .op-hint{position:absolute;right:74px;bottom:18px;font-size:10.5px;letter-spacing:1.4px;color:var(--op-hint);z-index:2;pointer-events:none}
+#op .op-sfx{position:absolute;right:20px;bottom:12px;z-index:5;width:38px;height:38px;display:flex;align-items:center;justify-content:center;
+  border:1px solid rgba(43,226,255,.42);border-radius:50%;background:rgba(6,24,34,.55);color:var(--op-hint);cursor:pointer;
+  transition:color .18s,border-color .18s,background .18s,transform .12s;-webkit-tap-highlight-color:transparent}
+#op .op-sfx:hover{transform:scale(1.06)}
+#op .op-sfx:active{transform:scale(.94)}
+#op .op-sfx svg{width:19px;height:19px}
+#op .op-sfx[aria-pressed="true"]{color:#2be0ff;border-color:rgba(43,226,255,.8);background:rgba(6,24,34,.8);box-shadow:0 0 16px rgba(43,226,255,.25)}
+#op .op-sfx.dim{opacity:.7}
 
 /* ================= 终局 · 电影字幕 ================= */
 #over{position:fixed;inset:0;z-index:110;display:block;overflow:hidden;opacity:0;visibility:hidden;pointer-events:none;
@@ -704,6 +712,8 @@ html[data-theme="light"] #intro .banner{background:linear-gradient(135deg,#eaf7f
 <symbol id="i-save" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6"/></symbol>
 <symbol id="i-refresh" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M20 6v5h-5M4 18v-5h5M6 9a7 7 0 0111-2l3 4M18 15a7 7 0 01-11 2l-3-4"/></symbol>
 <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M11 10h2v8h-2zM11 6h2v2h-2z"/></symbol>
+<symbol id="i-sfx-on" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9v6h4l5 4V5L8 9H4zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></symbol>
+<symbol id="i-sfx-off" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9v6h4l5 4V5L8 9H4zM17 9l5 6M22 9l-5 6"/></symbol>
 <symbol id="i-factory" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 21V10l6 4V10l6 4V6l6 3v12z"/></symbol>
 <symbol id="i-cube" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 2l9 5v10l-9 5-9-5V7zM12 2v10M3 7l9 5 9-5M12 12v10"/></symbol>
 <symbol id="i-trash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
@@ -722,6 +732,7 @@ html[data-theme="light"] #intro .banner{background:linear-gradient(135deg,#eaf7f
     <div class="bud" title="财政预算"><svg><use href="#i-coin"/></svg><b id="budV">600</b><s data-i18n="unitYi">亿</s></div>
     <button class="tb ic" id="themeBtn" title="切换到浅色模式"><svg><use id="themeIco" href="#i-sun"/></svg></button>
     <button class="tb lang" id="langBtn" title="Switch to Chinese">中文</button>
+    <button class="tb ic sfxToggle" id="sfxBtn" title="开启音效" aria-pressed="false"><svg><use href="#i-sfx-off"/></svg></button>
     <button class="tb" id="helpBtn"><svg><use href="#i-info"/></svg><span data-i18n="btnHelp">玩法</span></button>
     <button class="tb" id="resetBtn"><svg><use href="#i-refresh"/></svg><span data-i18n="btnReset">重开</span></button>
   </header>
@@ -828,6 +839,7 @@ html[data-theme="light"] #intro .banner{background:linear-gradient(135deg,#eaf7f
     <div class="sprite" id="opMain"></div>
   </div>
   <div class="op-hint">点击任意处跳过 · Click to skip</div>
+  <button class="op-sfx sfxToggle" id="opSfxBtn" title="开启音效" aria-pressed="false" aria-label="sound"><svg viewBox="0 0 24 24"><use href="#i-sfx-off"/></svg></button>
 </div>
 <div id="over">
   <div class="film" aria-hidden="true">

@@ -163,6 +163,7 @@ function syncPlayBtn(){
 function applyLangUI(keepOver){
   applyStatic();
   applyTheme();
+  SFX.syncSfxBtn();
   const lb = $("langBtn");
   if(lb){
     lb.textContent = LANG === "en" ? "中文" : "EN";
@@ -436,6 +437,75 @@ let sel = null;          // 选中地块 {gx,gy}
 let pendingFac = null;   // 等待选址的设施 id
 let pendingSug = null;   // 部门建议 id：走「选址建造」进来时挂上，享受补贴与扶持
 let panelTab = "economic";
+
+/* =========================================================
+   音效系统（Web Audio 现场合成，不塞音频文件）
+   ========================================================= */
+const SFX = (function(){
+  let ctx = null, muted = true;   // 默认静音：用户点右下角声音按钮才开声
+  try{ muted = localStorage.getItem("ld3_sfx") !== "on"; }catch(e){}
+  function ensure(){
+    if(ctx) return ctx;
+    try{
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return null;
+      ctx = new AC();
+    }catch(e){ ctx = null; }
+    return ctx;
+  }
+  function unlock(){ const c = ensure(); if(c && c.state === "suspended") c.resume().catch(()=>{}); }
+  /* 单个音：频率 f、时长 dur、波形 type、音量 vol、起始延迟 at、频率滑动 to */
+  function tone(f, dur, type, vol, at, to){
+    const c = ensure(); if(!c || muted) return;
+    if(c.state === "suspended"){ c.resume().catch(()=>{}); }
+    const t0 = c.currentTime + (at || 0);
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type || "sine";
+    o.frequency.setValueAtTime(f, t0);
+    if(to) o.frequency.exponentialRampToValueAtTime(Math.max(1, to), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol || .12, t0 + Math.min(.02, dur*.25));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(t0); o.stop(t0 + dur + .02);
+  }
+  const sounds = {
+    ui:     () => { tone(520, .07, "triangle", .10); },
+    build:  () => { tone(330, .10, "square", .07); tone(495, .13, "square", .07, .09); },
+    done:   () => { tone(523, .13, "sine", .11); tone(659, .14, "sine", .11, .11); tone(784, .22, "sine", .12, .22); },
+    review: () => { tone(392, .18, "triangle", .10); tone(523, .20, "triangle", .10, .14); tone(659, .30, "triangle", .11, .28); },
+    warn:   () => { tone(300, .16, "sawtooth", .08); tone(220, .26, "sawtooth", .08, .14); },
+    end:    () => { tone(523, .5, "sine", .10); tone(392, .6, "sine", .09, .18); tone(262, .9, "sine", .09, .36); },
+    dragon: () => { tone(700, .18, "sine", .06, 0, 980); tone(880, .20, "sine", .05, .12, 660); }
+  };
+  function play(name){
+    try{ const s = sounds[name]; if(s) s(); }catch(e){}
+  }
+  function toggle(){
+    muted = !muted;
+    try{ localStorage.setItem("ld3_sfx", muted ? "off" : "on"); }catch(e){}
+    syncSfxBtn();
+    if(!muted){
+      play("ui");
+      // 若片头正停在提示态，这次点击的手势顺带解锁并重播有声片头
+      if(typeof window.__replayIntroSound === "function") window.__replayIntroSound();
+    }
+  }
+  function syncSfxBtn(){
+    const bs = document.querySelectorAll(".sfxToggle");
+    bs.forEach(b=>{
+      const ico = b.querySelector("use");
+      if(ico) ico.setAttribute("href", muted ? "#i-sfx-off" : "#i-sfx-on");
+      b.title = muted ? tr("开启音效","Turn sound on") : tr("关闭音效","Turn sound off");
+      b.classList.toggle("dim", muted);
+      b.setAttribute("aria-pressed", muted ? "false" : "true");
+    });
+  }
+  return {play, unlock, toggle, syncSfxBtn, get muted(){ return muted; }};
+})();
+/* 全局首次交互：解锁音频上下文（浏览器自动播放策略要求手势） */
+window.addEventListener("pointerdown", () => SFX.unlock(), {once:true, capture:true});
+window.addEventListener("keydown", () => SFX.unlock(), {once:true, capture:true});
 
 /* =========================================================
    3D 场景
@@ -3891,11 +3961,6 @@ function syncFacList(){
 function renderFacList(){
   const el = $("flist"); if(!el) return;
   facListSig = facListSignature();
-  /* 引导步骤2：在当前分类里挑一张能建的卡做高亮目标 */
-  if(coachStep === 1){
-    const ok = DATA.facilities.find(f => f.cat===panelTab && !builtOne(f.id) && reqOk(f) && (!f.minGDP||S.gdp>=f.minGDP) && S.budget>=f.cost);
-    coachFacId = ok ? ok.id : null;
-  }
   el.innerHTML = DATA.facilities.filter(f=>f.cat===panelTab).map(f=>{
     const one = builtOne(f.id);
     const lock = one || !reqOk(f) || (f.minGDP && S.gdp < f.minGDP) || S.budget < f.cost;
@@ -3910,8 +3975,7 @@ function renderFacList(){
     const water = heal && (f.waterY||0) > (f.habY||0);
     const tag = bad ? tr("伤龙","Harms Long Dragons") : heal ? (water?tr("净水","Cleans water"):tr("护林","Grove-friendly")) : (f.boost||0) <= 0 ? tr("不赚钱","No profit") : tr("赚钱","Profitable");
     const tone = bad ? "harm" : heal ? "heal" : (f.boost||0) <= 0 ? "idle" : "money";
-    const hi = coachStep===1 && coachFacId===f.id ? " coach-hi" : "";
-    return `<div class="fc ${tone} ${lock?"lk":""}${one?" built":""}${hi}" data-fac="${f.id}">
+    return `<div class="fc ${tone} ${lock?"lk":""}${one?" built":""}" data-fac="${f.id}">
       <div class="fic"><svg><use href="#i-${f.cat==="eco"?"leaf":f.cat==="industrial"?"factory":"build"}"/></svg></div>
       <div style="flex:1">
         <div class="fx">${fName(f)}</div>
@@ -3967,6 +4031,7 @@ function doBuild(id, gx, gy, sugId){
   else eff = tr(`经济 +${Math.round((d.boost||0)*econK(df0)*100)/100}% · 工期 ${Math.max(.1,years/3).toFixed(1)} 年`,
                 `Economy +${Math.round((d.boost||0)*econK(df0)*100)/100}% · Build time ${Math.max(.1,years/3).toFixed(1)} yr`);
   if(deal) eff += tr(` · 补贴后 ¥${cost} 亿 · ${years} 年完工`, ` · ¥${cost} ×100M after subsidy · ${years} yr`);
+  SFX.play("build");
   toast(tr("已开工 · ","Started · ") + fName(d) + (deal ? tr("（部门扶持）"," (dept. backed)") : ""), `${String.fromCharCode(65+gx)}${gy+1} ${tr("地块","plot")} · ${eff}`);
   /* 引导步骤2：成功开工任意建筑就过关 */
   if(coachStep === 1) coachAdvance(2);
@@ -4201,6 +4266,7 @@ function finishBuild(i){
   }
   rebuildCity();
   paintHUD(true);
+  SFX.play("done");
   toast(tr("建成 · ","Completed · ") + fName(d) + (adv ? tr("（部门扶持）"," (dept. backed)") : ""), `${String.fromCharCode(65+b.gx)}${b.gy+1} ${tr("地块","plot")}`, "good");
 }
 
@@ -4422,6 +4488,7 @@ function doReview(){
   /* 考评不及格要掏钱整改：及格线 60，差多少罚多少 */
   let fine = 0;
   if(sc.total < 60){ fine = Math.round((60-sc.total)*9); S.budget -= fine; }
+  SFX.play(fine ? "warn" : "review");
   paintHUD(true);
   pushMsg({
     kind: fine ? "bad" : "rep",
@@ -5270,6 +5337,7 @@ function drawShareCard(){
 }
 
 function end(title, text, kind){
+  SFX.play(kind === "bad" ? "warn" : "end");
   S.over = true; S.paused = true; S.watch = false;
   syncWatchUI();
   if(coachStep >= 0) hideCoach(false);
@@ -5393,8 +5461,8 @@ function togglePause(){
 const COACH = [
   {tip:()=>tr("引导 1 / 3 · 点一下","Guide 1 / 3 · Click"), t:()=>tr(`点<b>发光高亮的那块空地</b>——右侧会列出能建的东西。`,
      `<b>Click the highlighted glowing empty plot</b> — the buildings you can construct will appear on the right.`)},
-  {tip:()=>tr("引导 2 / 3 · 建一个","Guide 2 / 3 · Build"), t:()=>tr(`在右侧列表里<b>点高亮的建筑</b>，它就原地开工。工坊砖窑伤龙，离林子越近掉得越快。`,
-     `<b>Click the highlighted building</b> in the list on the right and work starts. Workshops and kilns harm the Long Dragons — the closer to the grove, the faster they fall.`)},
+  {tip:()=>tr("引导 2 / 3 · 建一个","Guide 2 / 3 · Build"), t:()=>tr(`在右侧列表里<b>随便点一个能建的建筑</b>，它就原地开工。工坊砖窑伤龙，离林子越近掉得越快。`,
+     `<b>Click any constructible building</b> in the list on the right and work starts. Workshops and kilns harm the Long Dragons — the closer to the grove, the faster they fall.`)},
   {tip:()=>tr("引导 3 / 3 · 记住这片林","Guide 3 / 3 · Remember the grove"), t:()=>tr(`发光的就是<b>龙栖林</b>——龙的家。污染挪远点、多种护林修湖，它们才留得住。每 5 年评级，2026 结算。点「开始玩」自由发挥。`,
      `The glowing area is the <b>Long Dragon Grove</b> — the dragons' home. Keep pollution away, plant groves and dig lakes, and they'll stay. Ratings every 5 years, settlement in 2026. Click “Start Playing” to take over.`)}
 ];
@@ -5465,8 +5533,20 @@ function bind(){
     if(confirm(tr("回主页？这一局会清空。","Back to home? This game will be cleared."))) resetGame();
   };
   $("resetBtn").onclick = () => { if(confirm(tr("重新开始？当前进度会被清空。","Restart? Current progress will be cleared."))) resetGame(); };
+  /* UI 点击音：委托顶栏按钮 / 面板 tab / 建筑卡 / 开始按钮（sfxBtn 自身已发声，跳过） */
+  document.addEventListener("pointerdown", e => {
+    const t = e.target.closest(".tb, #panel .tabs button, .fc, #start, #coachNext, #coachSkip");
+    if(t && t.id !== "sfxBtn") SFX.play("ui");
+  });
   $("themeBtn").onclick = toggleTheme;
   $("langBtn").onclick = toggleLang;
+  $("sfxBtn").onclick = () => SFX.toggle();
+  /* 片头右下角声音按钮：阻止冒泡到 #op，避免被当成「点击跳过」 */
+  const opSfx = $("opSfxBtn");
+  if(opSfx){
+    opSfx.addEventListener("pointerdown", e => e.stopPropagation());
+    opSfx.addEventListener("click", e => { e.stopPropagation(); SFX.toggle(); });
+  }
   document.querySelectorAll("#cams button").forEach(b => b.onclick = () => setCam(b.dataset.cam));
   $("tipX").onclick = () => $("tipbar").style.display = "none";
   $("helpBtn").onclick = openHelp;
@@ -5575,8 +5655,22 @@ const AUDIO = {
   const sfx = {};
   Object.keys(AUDIO).forEach(k => { const a = new Audio(AUDIO[k]); a.preload = "auto"; sfx[k] = a; });
   function play(name){
-    const s = sfx[name]; if(!s) return;
-    try{ s.currentTime = 0; const p = s.play(); if(p && p.catch) p.catch(() => {}); }catch(e){}
+    const s = sfx[name]; if(!s || SFX.muted) return;   // 默认静音：用户没开声就不播
+    try{
+      s.currentTime = 0;
+      const p = s.play();
+      if(p && p.catch) p.catch(()=>{});
+    }catch(e){}
+  }
+  /* 在真实用户手势（点击）里预热全部音效：浏览器据此认定页面已被授权，后续播放放行 */
+  function primeAudio(){
+    Object.keys(sfx).forEach(k=>{
+      const s = sfx[k];
+      try{
+        const p = s.play();
+        if(p && p.then) p.then(()=>{ s.pause(); s.currentTime = 0; }).catch(()=>{});
+      }catch(e){}
+    });
   }
 
   /* --- 舞台缩放 --- */
@@ -5843,10 +5937,19 @@ const AUDIO = {
     setTimeout(() => { if(host.parentNode) host.parentNode.removeChild(host); }, 560);
   }
   function skipOp(){ skipped = true; }
-  function onDown(){ skipOp(); }
-  function onKey(){ skipOp(); }
+  function onDown(){ if(!SFX.muted) primeAudio(); skipOp(); }
+  function onKey(){ if(!SFX.muted) primeAudio(); skipOp(); }
   host.addEventListener("pointerdown", onDown);
   window.addEventListener("keydown", onKey, true);
+
+  /* 声音按钮在手势里开声时调用：若片头还在，就从第一帧重播有声版 */
+  window.__replayIntroSound = function(){
+    if(skipped || !host.parentNode || host.classList.contains("done")) return;  // 片头已结束
+    primeAudio();
+    skipped = false; running = false; introWatched = 0; cloneTask = null; ground = false;
+    alive = true; lastT = 0; acc = 0; frame = 0; waiters = [];
+    greenFlag().catch(e => { if(e !== SKIP && window.console) console.warn(e); }).then(finish);
+  };
 
   greenFlag().catch(e => { if(e !== SKIP && window.console) console.warn(e); }).then(finish);
 })();
