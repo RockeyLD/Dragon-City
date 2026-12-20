@@ -816,6 +816,87 @@ function boxMesh(mat, w,h,d, x,y,z){
   return m;
 }
 
+/* 身份标识：给每种设施在屋顶/门前加一两件低模小配件，沿用现有材质与几何体，
+   保持旧版低模风格不变，只是让同色同屋顶的楼也能一眼分清是谁 */
+function addIdentity(grp, fac, W, D, H){
+  const id = fac.id;
+  const bx = (mat,w,h,d,x,y,z)=>grp.add(boxMesh(mat,w,h,d,x,y,z));
+  const cy = (mat,r,h,x,y,z,rz)=>{ const m=new THREE.Mesh(GEO.cyl,mat); m.scale.set(r,h,r); m.position.set(x,y,z); if(rz)m.rotation.z=rz; m.castShadow=true; grp.add(m); };
+  const cn = (mat,r,h,x,y,z)=>{ const m=new THREE.Mesh(GEO.cone,mat); m.scale.set(r,h,r); m.position.set(x,y,z); m.castShadow=true; grp.add(m); };
+  const sp = (mat,s,x,y,z)=>{ const m=new THREE.Mesh(GEO.sph,mat); m.scale.setScalar(s); m.position.set(x,y,z); grp.add(m); };
+  const fz = D*.52;
+  switch(id){
+    case "market": {                       // 集市：三色遮阳棚
+      const cols=[MAT.red,MAT.white,MAT.gold];
+      for(let i=0;i<3;i++) bx(cols[i], W*.24,.12,D*.26, (i-1)*W*.28, H*.55, fz);
+      break;
+    }
+    case "weaver": {                       // 织造：屋顶线轴
+      for(let i=0;i<3;i++) cy(i===1?MAT.gold:MAT.white, W*.07, H*.16, (i-1)*W*.24, H+H*.12, 0);
+      break;
+    }
+    case "tower":                          // 塔楼：金色腰线
+      bx(MAT.gold, W*.92,.22,D*.92, 0, H*.62, 0); break;
+    case "academy": {                      // 学宫：牌坊门
+      bx(MAT.dark,.14,H*.36,.14,-W*.24,H*.18,fz); bx(MAT.dark,.14,H*.36,.14,W*.24,H*.18,fz);
+      bx(MAT.gold,W*.66,.16,.16,0,H*.36,fz); break;
+    }
+    case "vault":                          // 金库：金色圆牌
+      cy(MAT.gold, W*.18,.12, 0,H*.55,fz, Math.PI/2); break;
+    case "inn": {                          // 旅栈：挑灯笼
+      bx(MAT.dark,.08,H*.3,.08, W*.28,H+H*.05,fz); bx(MAT.red,.34,.42,.34, W*.28,H-H*.06,fz); break;
+    }
+    case "snack": {                        // 小吃：遮阳伞
+      cy(MAT.dark,.05,H*.5, -W*.24,H*.25,fz); cn(MAT.red, W*.22,H*.28, -W*.24,H*.58,fz); break;
+    }
+    case "mill":                           // 磨坊：侧边水车
+      cy(MAT.trunk, W*.26,.14, W*.5,H*.42,0, Math.PI/2); break;
+    case "ferry": {                        // 渡口：桅杆+帆
+      cy(MAT.trunk,.05,H*.9, 0,H+H*.4,0); cn(MAT.white, W*.2,H*.5, W*.1,H+H*.5,0); break;
+    }
+    case "lane": {                         // 大道：路灯
+      cy(MAT.metal,.05,H*.9, -W*.3,H+H*.4,0); sp(MAT.gold,.16,-W*.3,H+H*.9,0); break;
+    }
+    case "house":                          // 民居：屋顶烟囱
+      bx(MAT.dark, W*.16,H*.28,D*.16, -W*.24,H+H*.3,-D*.2); break;
+    case "school": {                       // 学堂：旗杆+小旗
+      cy(MAT.metal,.04,H*.7, -W*.28,H+H*.3,0); bx(MAT.red,.28,.18,.04, -W*.28+.16,H+H*.58,0); break;
+    }
+    case "well": {                         // 水井：井亭
+      bx(MAT.trunk,.1,H*.5,.1,-W*.28,H+H*.2,fz); bx(MAT.trunk,.1,H*.5,.1,W*.28,H+H*.2,fz);
+      bx(MAT.roof, W*.8,.12,D*.3, 0,H+H*.46,fz); break;
+    }
+    case "veg":                            // 菜园：菜畦
+      for(let i=-1;i<=1;i++) bx(MAT.leafB, W*.2,.16,D*.7, i*W*.26,H+.08,0); break;
+    case "aqueduct":                       // 引水渠：拱柱
+      for(let i=-1;i<=1;i++) cy(MAT.stone, W*.1,H*.5, i*W*.3,H*.1,fz); break;
+    case "tannery": {                      // 皮革坊：晾晒架
+      bx(MAT.trunk,.1,H*.5,.1,-W*.26,H*.25,fz); bx(MAT.trunk,.1,H*.5,.1,W*.26,H*.25,fz);
+      bx(MAT.dirt, W*.6,.34,.08,0,H*.42,fz); break;
+    }
+    case "lumber":                         // 伐木场：原木堆
+      for(let i=0;i<3;i++) cy(MAT.trunk, W*.1,W*.6, (i-1)*W*.22,H+.1,-D*.15, Math.PI/2); break;
+    case "quarry":                         // 采石场：石堆
+      sp(MAT.stone, W*.2,-W*.2,H+.14,0); sp(MAT.stone, W*.16,W*.16,H+.12,D*.1); break;
+    case "forge": {                        // 铁匠炉：火光+铁砧
+      bx(MAT.red, W*.28,H*.22,.1, 0,H*.4,fz); bx(MAT.dark, W*.3,.18,D*.22, W*.2,H+.09,0); break;
+    }
+    case "dye": {                          // 染料坊：彩色染缸
+      cy(MAT.pond, W*.14,.5,-W*.2,H+.26,-D*.18); cy(MAT.red, W*.14,.5,W*.2,H+.26,-D*.18); break;
+    }
+    case "watch":                          // 哨塔：瞭望台
+      bx(MAT.dark, W*.9,.14,D*.9, 0,H*.55,0); break;
+    case "shrine": {                       // 龙祠：红色鸟居
+      bx(MAT.red,.13,H*.4,.13,-W*.26,H*.2,fz); bx(MAT.red,.13,H*.4,.13,W*.26,H*.2,fz);
+      bx(MAT.red,W*.72,.14,.14,0,H*.42,fz); bx(MAT.dark,W*.82,.08,.18,0,H*.5,fz); break;
+    }
+    case "reserve": {                      // 禁猎区：小木牌
+      bx(MAT.trunk,.08,H*.6,.08,0,H*.3,fz); bx(MAT.white,.32,.22,.06,0,H*.6,fz); break;
+    }
+    default: break;   // kiln 双烟囱、observ 圆顶、bridge 拱桥、pool 类水面本身够独特
+  }
+}
+
 /* 生成一栋建筑（progress=1 完工，<1 施工） */
 function makeBuilding(fac, gx, gy, progress){
   const b = fac.b;
@@ -1005,6 +1086,9 @@ function makeBuilding(fac, gx, gy, progress){
     }
   }
 
+  /* 每种设施的低模身份小配件（ roofs 已够独特的会跳过），保持旧版风格 */
+  addIdentity(grp, fac, W, D, H);
+
   /* 实用高度：取真实包围盒（供生长动画/龙群飞行避开最高点） */
   grp.updateMatrixWorld(true);
   const bbTop = new THREE.Box3().setFromObject(grp);
@@ -1083,12 +1167,35 @@ function makeCrane(seed){
   const hook = new THREE.Mesh(GEO.box, MAT.dark);
   hook.scale.set(.3, .9, .3); hook.position.set(4.0, mastH-2.4, 0);
   g.add(hook);
-  g.userData.jib = jib; g.userData.hook = hook;
+  g.userData.jib = jib; g.userData.hook = hook; g.userData.mast = mast;
+  g.userData.cw = cw; g.userData.cab = cab;
   g.userData.hookY = hook.position.y;
   g.userData.mastH = mastH;
   g.userData.seed = seed || 0;
   g.scale.setScalar(.5);
+  /* 底座固定在地面：横臂高度由 setCraneHeight 拉长桅杆来顶上去 */
+  g.position.y = 0;
   return g;
+}
+/* 只拉长桅杆、让横臂跟到楼顶附近；底座永远贴在地面 y=0，
+   这样像树林这种没有实体楼面的设施，吊机也不会整台悬空 */
+function setCraneHeight(c, topY){
+  const u = c.userData; if(!u || !u.mast) return;
+  const GS = c.scale.x || .5;                 // 整机缩放（.5）
+  /* 目标横臂世界高度：楼顶再高一点，别被楼顶吞掉；至少保留原始桅杆高度 */
+  const mastH0 = u.mastH || 13;
+  const wantWorld = Math.max(mastH0*GS + 1.2, (topY || 0) + 2.2);
+  const wantLocal = Math.max(mastH0, wantWorld / GS);
+  const mast = u.mast, jib = u.jib;
+  mast.scale.y = wantLocal; mast.position.y = wantLocal/2;
+  if(jib) jib.position.y = wantLocal;
+  if(u.cw) u.cw.position.y = wantLocal - .4;
+  if(u.cab) u.cab.position.y = wantLocal - 1.1;
+  if(u.hook){
+    u.hookY = wantLocal - 2.4;
+    u.hook.userData.baseY = u.hookY;
+  }
+  u.curTop = wantWorld;
 }
 
 /* =========================================================
@@ -1165,7 +1272,8 @@ function rebuildCity(){
     c.position.set(wx(b.gx), 0, wz(b.gy));
     c.rotation.y = hash2(b.gx, b.gy, 9)*Math.PI*2;
     c.userData.baseRot = c.rotation.y;
-    c.position.y = Math.max(0, topAt(b.gx, b.gy) - 1.2);
+    c.position.y = 0;                       // 底座永远落地
+    setCraneHeight(c, topAt(b.gx, b.gy));
     cityGroup.add(c);
     craneObjs.set(b.gx+","+b.gy, c);
   }
@@ -1210,11 +1318,8 @@ function updateCranes(t){
     const sd = u.seed || 0;
     const sw = Math.sin(t*.7 + sd*.7);
     c.rotation.y = u.baseRot + sw*1.3;
-    /* 塔吊骑在施工中的楼顶：楼长高它就跟着升，别被大楼吞掉看不见 */
-    if(u.cell){
-      const bh = topAt(u.cell[0], u.cell[1]);
-      c.position.y = Math.max(0, bh - 1.2);
-    }
+    /* 底座留在地面不动，只把桅杆拉长让横臂跟着楼顶升；楼没实体也不会悬空 */
+    if(u.cell) setCraneHeight(c, topAt(u.cell[0], u.cell[1]));
     if(u.hook){
       u.hook.position.y = (u.hookY || 10) + Math.sin(t*1.6 + sd)*1.9;
       u.hook.position.x = 3.5 + sw*.9;
@@ -2522,11 +2627,11 @@ function updateDragons(dt, t){
       const k = acting.kind;
       const fx2 = Math.cos(d.face), fz2 = -Math.sin(d.face);
       if(k === "drink"){
-        /* 低头点水，一滴一滴啄水面，嘴边溅小水珠 */
+        /* 仰头点水，一滴一滴向上抬，嘴边溅小水珠（不再往地板下钻） */
         const bob = Math.max(0, Math.sin(t*1.9 + d.seed));
-        actPitch = -0.10 - 0.17*bob;
-        innerAdj = -parts.baseY*.028*(.6 + .4*bob);
-        headAdjZ = -0.10 - 0.12*bob;
+        actPitch = 0.10 + 0.17*bob;
+        innerAdj = parts.baseY*.028*(.6 + .4*bob);
+        headAdjZ = 0.10 + 0.12*bob;
         d.actTick = (d.actTick || 0) + dt;
         if(d.actTick > .38){
           d.actTick = 0;
@@ -2534,10 +2639,10 @@ function updateDragons(dt, t){
         }
         tailAmp = .7;
       } else if(k === "bathe"){
-        /* 晃身子甩水，身侧溅起更多水珠 */
+        /* 晃身子甩水，身侧溅起更多水珠；整体往上晃，别沉进地板 */
         actRoll = Math.sin(t*2.7 + d.seed)*.11;
-        actPitch = -0.04 + Math.sin(t*1.6 + d.seed)*.05;
-        innerAdj = Math.sin(t*2.4 + d.seed)*parts.baseY*.018 - parts.baseY*.015;
+        actPitch = 0.04 + Math.sin(t*1.6 + d.seed)*.05;
+        innerAdj = Math.sin(t*2.4 + d.seed)*parts.baseY*.018 + parts.baseY*.015;
         d.actTick = (d.actTick || 0) + dt;
         if(d.actTick > .22){
           d.actTick = 0;
@@ -2547,11 +2652,11 @@ function updateDragons(dt, t){
         }
         tailAmp = 1.4;
       } else if(k === "eat"){
-        /* 凑近菜地/摊子啄食，碎叶往外蹦 */
+        /* 凑近菜地/摊子啄食，碎叶往外蹦；抬头往上够，不往地板里钻 */
         const peck = Math.max(0, Math.sin(t*4.6 + d.seed));
-        actPitch = -0.08 - 0.19*peck;
-        innerAdj = -parts.baseY*.022*peck;
-        headAdjZ = -0.08 - 0.10*peck;
+        actPitch = 0.08 + 0.19*peck;
+        innerAdj = parts.baseY*.022*peck;
+        headAdjZ = 0.08 + 0.10*peck;
         d.actTick = (d.actTick || 0) + dt;
         if(d.actTick > .5){
           d.actTick = 0;
@@ -2560,11 +2665,11 @@ function updateDragons(dt, t){
         }
         tailAmp = .8;
       } else {
-        /* 歇脚：伏低身子、腿收起来，慢慢呼吸 */
+        /* 歇脚：身子微微抬起、腿收起来，慢慢呼吸（不再伏低钻进地板） */
         const br = Math.sin(t*1.15 + d.seed);
-        innerAdj = -parts.baseY*.05 + br*parts.baseY*.012;
-        actPitch = -0.05;
-        headAdjZ = -0.10 + br*.025;
+        innerAdj = parts.baseY*.05 + br*parts.baseY*.012;
+        actPitch = 0.05;
+        headAdjZ = 0.10 + br*.025;
         legFold = 1;
         tailAmp = .45;
       }
@@ -2917,11 +3022,11 @@ function updateCats(dt, t){
     const acting = (c.act && c.actT > 0) ? c.act : null;
     const moving=c.wait<=0 && !c.arrive && !acting;
     const nib = acting ? Math.max(0, Math.sin(t*(acting.kind === "nibble" ? 6.2 : 8.0) + c.seed)) : 0;
-    model.position.set(c.x, .04 + Math.sin(t*3+c.seed)*.012 - (acting ? nib*.03 : 0), c.z);
-    model.rotation.set(0, c.face, -nib*(acting ? (acting.kind === "nibble" ? .15 : .09) : 0));
+    model.position.set(c.x, .04 + Math.sin(t*3+c.seed)*.012 + (acting ? nib*.03 : 0), c.z);
+    model.rotation.set(0, c.face, nib*(acting ? (acting.kind === "nibble" ? .15 : .09) : 0));
     model.scale.setScalar(c.sc*c.appear);
     if(acting){
-      /* 啃食/翻找时头一低一抬，脚边蹦出碎叶或碎屑 */
+      /* 啃食/翻找时头一抬一落，脚边蹦出碎叶或碎屑（整体往上够，不钻地板） */
       c.actTick = (c.actTick || 0) + dt;
       if(c.actTick > .45){
         c.actTick = 0;
@@ -2939,7 +3044,7 @@ function updateCats(dt, t){
       const ampR = moving ? .06 : (acting ? .075 : .022);
       const ampZ = moving ? .045 : (acting ? .035 : .016);
       seg.rotation.z = Math.sin(ph)*ampR*(acting && nm === "body_head" ? 1.35 : 1);
-      seg.position.z = base.z + Math.sin(ph)*ampZ - (acting && nm === "body_head" ? nib*.05 : 0);
+      seg.position.z = base.z + Math.sin(ph)*ampZ + (acting && nm === "body_head" ? nib*.05 : 0);
     });
 
     /* ---- 兜底：真卡死（站位不合法、或 2.8 秒挪不动且没在歇脚）就淡出，
