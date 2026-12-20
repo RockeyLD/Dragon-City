@@ -86,7 +86,6 @@ const STATIC_EN = {
   yearUnit: "",
   unitYi: "×100M",
   btnHelp: "How to Play",
-  btnSave: "Save",
   btnReset: "Restart",
   hudPop: "Long Dragons",
   popUnit: "",
@@ -161,17 +160,6 @@ function syncPlayBtn(){
   b.classList.remove("dim");
   b.textContent = (S && S.paused) ? tr("继续","Resume") : tr("暂停","Pause");
 }
-let pendingSave = null;
-function syncResumeBtn(){
-  const b = $("resumeBtn");
-  if(!b) return;
-  if(pendingSave){
-    b.style.display = "block";
-    b.textContent = tr(`发现存档 · ${Math.floor(pendingSave.year)} 年 · 点击继续`, `Save found · Year ${Math.floor(pendingSave.year)} · Click to continue`);
-  } else {
-    b.style.display = "none";
-  }
-}
 function applyLangUI(keepOver){
   applyStatic();
   applyTheme();
@@ -195,7 +183,6 @@ function applyLangUI(keepOver){
     syncPlayBtn();
     syncWatchUI();
   }
-  syncResumeBtn();
   const wm = $("weedModal");
   if(wm && wm.classList.contains("on")) renderWeedCredit();
 }
@@ -444,27 +431,11 @@ function fresh(){ return {
   msgYear:0, lastReport:DATA.startYear, msgs:[]
 }; }
 let S = null;
+let skipNextCoach = false;  // 谢幕「重新开始」后回主页，下一次开局不弹引导（其余每次都弹）
 let sel = null;          // 选中地块 {gx,gy}
 let pendingFac = null;   // 等待选址的设施 id
 let pendingSug = null;   // 部门建议 id：走「选址建造」进来时挂上，享受补贴与扶持
 let panelTab = "economic";
-
-function save(){
-  if(!S || S.watch) return;
-  try{ localStorage.setItem("ld3_save", JSON.stringify(S)); toast(tr("已存档","Game saved"), "", "good"); }
-  catch(e){ toast(tr("存档失败","Save failed"), e.message, "bad"); }
-}
-function loadSave(){
-  try{
-    const r = localStorage.getItem("ld3_save"); if(!r) return null;
-    const d = JSON.parse(r);
-    if(!d || !d.year || d.year >= DATA.endYear || d.v !== 9) return null;
-    const o = Object.assign(fresh(), d);
-    o.watch = false;                       // 观景是终局后的临时状态，不进存档
-    if(!d.layoutSeed) o.layoutSeed = 0;   // 老存档没有种子：沿用旧版固定街区布局
-    return o;
-  }catch(e){ return null; }
-}
 
 /* =========================================================
    3D 场景
@@ -4674,31 +4645,6 @@ function finalGrade(sc, hist, endY){
   }[g];
   return {g, peak, popPeak, early, ...info};
 }
-function gradeChart(reviews, endY){
-  const pts = [...new Map(reviews.map(h=>[h.y,h])).values()].sort((a,b)=>a.y-b.y);
-  if(pts.length < 2) return "";
-  const y0 = DATA.startYear, y1 = Math.max(endY, pts[pts.length-1].y);
-  const W=520,H=126,ML=30,MR=10,MT=10,MB=22, VW=ML+W+MR, VH=MT+H+MB;
-  const px = y => ML + (y-y0)/(y1-y0)*W;
-  const py = v => MT + (1-cl(v,0,100)/100)*H;
-  let g="";
-  for(const v of [0,50,100]){
-    g += `<line class="grid${v===0?" zero":""}" x1="${ML}" y1="${py(v).toFixed(1)}" x2="${ML+W}" y2="${py(v).toFixed(1)}"/>`
-       + `<text x="${ML-6}" y="${(py(v)+3).toFixed(1)}" text-anchor="end">${v}</text>`;
-  }
-  const span=y1-y0, step=span>60?20:span>30?10:5, ticks=[];
-  for(let y=y0;y<=y1+1e-6;y+=step) ticks.push(Math.round(y));
-  if(ticks[ticks.length-1]!==y1 && y1-ticks[ticks.length-1]<step*.55) ticks.pop();
-  for(const y of ticks){
-    const x=px(y).toFixed(1);
-    g += `<line class="tick" x1="${x}" y1="${MT+H}" x2="${x}" y2="${MT+H+4}"/>`
-       + `<text x="${x}" y="${MT+H+16}" text-anchor="${y===y0?"start":(y1-y<step*.6?"end":"middle")}">${y}</text>`;
-  }
-  const seq=pts.map(h=>`${px(h.y).toFixed(1)},${py(h.sc).toFixed(1)}`);
-  let dots="";
-  for(const h of pts) dots += `<circle class="dot gdp" cx="${px(h.y).toFixed(1)}" cy="${py(h.sc).toFixed(1)}" r="2.4"/>`;
-  return `<div class="cr-chart"><svg class="cr-svg" viewBox="0 0 ${VW} ${VH}" role="img" aria-label="${tr("历次五年评级分数走势","Line chart of five-year review scores")}">${g}<polyline class="ln gdp" points="${seq.join(" ")}"/>${dots}</svg></div>`;
-}
 /* 终局片尾：滚动字幕 + 剪影。silent=true 只静默重铺（done 屏），不显示也不播动画（观景中切语言用） */
 function renderOver(silent){
   if(!lastEnd || !S) return;
@@ -4727,9 +4673,7 @@ function renderOver(silent){
   const bar = (label, v) => `<div class="cr-bar"><span>${label}</span><i><u style="width:${cl(v,0,100).toFixed(0)}%"></u></i><b>${Math.round(v)}</b></div>`;
   const credit = (k, v) => `<div class="cr-credit"><span>${k}</span><b>${v}</b></div>`;
   const chartHtml = historyChart(hist, endY);
-  const reviews = hist.filter(h => h && h.sc != null);
   const grade = finalGrade(sc, hist, endY);
-  const gradeChartHtml = gradeChart(reviews, endY);
   const habMin = hist.length ? Math.min(...hist.map(h=>h.hab!=null?h.hab:100)) : Math.round(S.habitat);
   const popPeak = grade.popPeak;
 
@@ -4780,7 +4724,6 @@ function renderOver(silent){
         <div><em>${tr("龙群峰值","Peak Dragons")}</em><b>${popPeak}</b><span>${tr(" 条","")}</span></div>
         <div><em>${tr("林地最低","Lowest Forest")}</em><b>${habMin}</b><span>%</span></div>
       </div>
-      ${gradeChartHtml ? `<div class="cr-hist sm"><div class="cr-lb">${tr("历次评级 · 五年一次","Reviews · Every Five Years")}</div>${gradeChartHtml}</div>` : ""}
     </div>
 
     <div class="cr-rule"></div>
@@ -4824,7 +4767,7 @@ function renderOver(silent){
   $("crStay").textContent = tr("继续看看","Keep Looking");
   $("crShare").textContent = tr("分享战绩","Share Record");
   /* 重新开始：渐变回主页，不再重播开场动画 */
-  $("crRestart").onclick = () => resetGame();
+  $("crRestart").onclick = () => { skipNextCoach = true; resetGame(); };  // 谢幕重开：下一次开局不弹引导
   $("crStay").onclick = () => closeCredits();
   $("crShare").onclick = () => openShareModal();
   $("ovSkip").onclick = () => finishCredits(creditSeq);
@@ -5481,7 +5424,6 @@ function hideCoach(seen){
   coachStep = -1; coachCell = null; coachFacId = null;
   coachMarker.visible = false;
   $("coach").classList.remove("on");
-  if(seen) try{ localStorage.setItem("ld3_taught", "1"); }catch(e){}
 }
 function openHelp(){ $("help").classList.add("on"); }
 function closeHelp(){ $("help").classList.remove("on"); }
@@ -5489,18 +5431,11 @@ function closeHelp(){ $("help").classList.remove("on"); }
 function bind(){
   $("start").onclick = () => startGame();
   $("playBtn").onclick = togglePause;
-  $("saveBtn").onclick = () => {
-    if(S && S.watch){
-      toast(tr("观景中不能存档","Can't save in view mode"), tr("返回谢幕后可存档","Return to the credits to save"), "warn");
-      return;
-    }
-    if(S) save();
-  };
   $("watchBack").onclick = backToCredits;
   $("watchHome").onclick = () => {
-    if(confirm(tr("回主页？这一局和本地存档都会清空。","Back to home? This game and the local save will be cleared."))) resetGame();
+    if(confirm(tr("回主页？这一局会清空。","Back to home? This game will be cleared."))) resetGame();
   };
-  $("resetBtn").onclick = () => { if(confirm(tr("重新开始？当前进度会被覆盖（可先存档）。","Restart? Current progress will be overwritten (you can save first)."))) resetGame(); };
+  $("resetBtn").onclick = () => { if(confirm(tr("重新开始？当前进度会被清空。","Restart? Current progress will be cleared."))) resetGame(); };
   $("themeBtn").onclick = toggleTheme;
   $("langBtn").onclick = toggleLang;
   document.querySelectorAll("#cams button").forEach(b => b.onclick = () => setCam(b.dataset.cam));
@@ -5527,8 +5462,8 @@ function bind(){
     if(e.key === "r" || e.key === "R") setCam("iso");
   });
 }
-function startGame(saved){
-  S = saved || fresh();
+function startGame(){
+  S = fresh();
   S.speed = GAME_SPEED;
   S.started = true;
   S.watch = false;
@@ -5548,13 +5483,12 @@ function startGame(saved){
   setCam("iso", true);
   fit();
   toast(tr("欢迎来到龙栖城","Welcome to Dragon City"), tr("拖动旋转视角，点击空地开始建造","Drag to rotate the view, then click an empty plot to start building"), "good");
-  let taught = false;
-  try{ taught = localStorage.getItem("ld3_taught") === "1"; }catch(e){}
-  if(!taught) setTimeout(() => showCoach(0), 700);
+  /* 引导：每次开局都弹，唯独谢幕「重新开始」那次跳过（skipNextCoach） */
+  if(skipNextCoach) skipNextCoach = false;
+  else setTimeout(() => showCoach(0), 700);
 }
 function resetGame(){
   creditSeq++; clearTimeout(creditTimer);
-  localStorage.removeItem("ld3_save");
   clearCity();
   clearDemoFx();
   for(const d of dragons){ scene.remove(d.model); }
@@ -5562,10 +5496,9 @@ function resetGame(){
   for(const c of cats){ scene.remove(c.model); }
   cats.length = 0;
   if(typeof refreshPlotParticles === 'function') refreshPlotParticles();
-  S = null; lastEnd = null; pendingSave = null; pendingFac = null; pendingSug = null;
+  S = null; lastEnd = null; pendingFac = null; pendingSug = null;
   document.body.classList.remove("watching");
   const wb = $("watchBar"); if(wb) wb.classList.remove("on");
-  syncResumeBtn();
   if(rollAnim){ rollAnim.cancel(); rollAnim = null; }
   $("over").classList.remove("rolling", "done");
   $("panel").classList.add("hide");
@@ -5581,14 +5514,6 @@ applyLangUI();
 fit();
 setCam("iso", true);
 requestAnimationFrame(loop);
-(function(){
-  const d = loadSave();
-  if(!d) return;
-  pendingSave = d;
-  syncResumeBtn();
-  const b = $("resumeBtn");
-  b.onclick = () => startGame(d);
-})();
 
 
 /* =========================================================

@@ -364,7 +364,6 @@ svg{display:block}
   background:linear-gradient(135deg,var(--c1),var(--c2));color:var(--on-accent);transition:.15s}
 #start:hover{filter:brightness(1.12);box-shadow:0 6px 24px var(--shadow)}
 #intro .ft{font-size:9.5px;color:var(--dim);margin-top:14px;line-height:1.7}
-#intro .resume{margin-top:10px;font-size:11px;color:var(--gold);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 
 
 /* ================= 开场动画 · Dragon Studio ident ================= */
@@ -596,7 +595,6 @@ html[data-theme="light"] .brand .bd use,html[data-theme="light"] .banner use{fil
 }
 
 /* 纯观景浮条：继续看看之后的观景态（时间继续流动，只能看景/转视角/点海草床） */
-body.watching #saveBtn{opacity:.4;cursor:default}
 #playBtn.dim{opacity:.45;cursor:default}
 #watchBar{position:absolute;left:50%;top:12px;transform:translate(-50%,-8px);z-index:16;
   display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:22px;
@@ -725,7 +723,6 @@ html[data-theme="light"] #intro .banner{background:linear-gradient(135deg,#eaf7f
     <button class="tb ic" id="themeBtn" title="切换到浅色模式"><svg><use id="themeIco" href="#i-sun"/></svg></button>
     <button class="tb lang" id="langBtn" title="Switch to Chinese">中文</button>
     <button class="tb" id="helpBtn"><svg><use href="#i-info"/></svg><span data-i18n="btnHelp">玩法</span></button>
-    <button class="tb" id="saveBtn"><svg><use href="#i-save"/></svg><span data-i18n="btnSave">存档</span></button>
     <button class="tb" id="resetBtn"><svg><use href="#i-refresh"/></svg><span data-i18n="btnReset">重开</span></button>
   </header>
 
@@ -950,7 +947,6 @@ html[data-theme="light"] #intro .banner{background:linear-gradient(135deg,#eaf7f
   </div>
   <div class="hi" data-i18n="introHi">先点「开始」，左上角三个数：龙群 / 龙栖林 / 经济。</div>
   <button id="start" data-i18n="introStart">开 始</button>
-  <div class="resume" id="resumeBtn" style="display:none"></div>
   <div class="ft" data-i18n="introFt">标准模式 · 每 5 年评级一次 · 空格暂停 · 拖拽旋转视角 · 龙素材 Dragon Studio</div>
 </div></div>
 
