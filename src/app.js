@@ -122,6 +122,7 @@ const STATIC_EN = {
   introHi: "Click “START” first. Top-left shows three numbers: Long Dragons / Long Dragon Grove / Economy.",
   introStart: "START",
   introFt: "Standard mode · Review every 5 years · Space to pause · Drag to rotate the view · Long Dragon asset by Dragon Studio",
+  replayIntro: "Replay intro",
   docTitle: "Dragon City · 3D City Sandbox"
 };
 const STATIC_ZH = {};
@@ -175,6 +176,8 @@ function applyLangUI(keepOver){
     ilb.textContent = LANG === "en" ? "中文" : "EN";
     ilb.title = LANG === "en" ? "切换到中文" : "Switch to English";
   }
+  const rib = $("replayIntroBtn");   // 重播片头按钮的悬停提示
+  if(rib) rib.title = tr("重播片头","Replay intro");
   if(S){
     if(S.title) S.title = titleFor(S.level);
     paintHUD(true);
