@@ -143,10 +143,12 @@ function applyStatic(){
 }
 function applyTheme(){
   document.documentElement.setAttribute("data-theme", THEME);
-  const ico = $("themeIco");
-  if(ico) ico.setAttribute("href", THEME === "dark" ? "#i-sun" : "#i-moon");
-  const tb = $("themeBtn");
-  if(tb) tb.title = THEME === "dark" ? tr("切换到浅色模式","Switch to light mode") : tr("切换到深色模式","Switch to dark mode");
+  const sun = THEME === "dark" ? "#i-sun" : "#i-moon";
+  const ico = $("themeIco"); if(ico) ico.setAttribute("href", sun);
+  const itIco = $("itThemeIco"); if(itIco) itIco.setAttribute("href", sun);
+  const tip = THEME === "dark" ? tr("切换到浅色模式","Switch to light mode") : tr("切换到深色模式","Switch to dark mode");
+  const tb = $("themeBtn"); if(tb) tb.title = tip;
+  const itb = $("itThemeBtn"); if(itb) itb.title = tip;
 }
 function toggleTheme(){
   THEME = THEME === "dark" ? "light" : "dark";
@@ -167,6 +169,11 @@ function applyLangUI(keepOver){
   if(lb){
     lb.textContent = LANG === "en" ? "中文" : "EN";
     lb.title = LANG === "en" ? "切换到中文" : "Switch to English";
+  }
+  const ilb = $("itLangBtn");   // 开始界面语言按钮同步
+  if(ilb){
+    ilb.textContent = LANG === "en" ? "中文" : "EN";
+    ilb.title = LANG === "en" ? "切换到中文" : "Switch to English";
   }
   if(S){
     if(S.title) S.title = titleFor(S.level);
@@ -481,11 +488,7 @@ const SFX = (function(){
   function toggle(){
     muted = !muted;
     syncSfxBtn();
-    if(!muted){
-      play("ui");
-      // 若片头正停在提示态，这次点击的手势顺带解锁并重播有声片头
-      if(typeof window.__replayIntroSound === "function") window.__replayIntroSound();
-    }
+    if(!muted) play("ui");   // 重播由按钮处理器按阶段决定，不在这里触发
   }
   function syncSfxBtn(){
     const bs = document.querySelectorAll(".sfxToggle");
@@ -4938,6 +4941,7 @@ function syncWatchUI(){
 function fadeHome(){
   const intro = $("intro");
   intro.style.display = "flex";
+  const tools = $("introTools"); if(tools) tools.classList.remove("hide");   // 回主页恢复三个按钮
   intro.classList.add("fading");
   void intro.offsetWidth;
   intro.classList.remove("fading");
@@ -5535,11 +5539,39 @@ function bind(){
   $("themeBtn").onclick = toggleTheme;
   $("langBtn").onclick = toggleLang;
   $("sfxBtn").onclick = () => SFX.toggle();
-  /* 片头右下角声音按钮：阻止冒泡到 #op，避免被当成「点击跳过」 */
-  const opSfx = $("opSfxBtn");
-  if(opSfx){
-    opSfx.addEventListener("pointerdown", e => e.stopPropagation());
-    opSfx.addEventListener("click", e => { e.stopPropagation(); SFX.toggle(); });
+  /* 片头/开始界面 共用的三个控制按钮：主题 / 语言 / 音效
+     - 片头阶段：切功能后重播片头；开始界面阶段：只切功能，不重播 */
+  function introTool(onClick, playsUi){
+    return e => {
+      e.stopPropagation();
+      if(playsUi) SFX.play("ui");
+      onClick();
+      const op = $("op");
+      if(op && !op.classList.contains("done")) window.__replayIntro && window.__replayIntro(true);
+    };
+  }
+  const itTheme = $("itThemeBtn"), itLang = $("itLangBtn"), itSfx = $("itSfxBtn");
+  if(itTheme){
+    itTheme.addEventListener("pointerdown", e => e.stopPropagation());
+    itTheme.addEventListener("click", introTool(toggleTheme, true));
+  }
+  if(itLang){
+    itLang.addEventListener("pointerdown", e => e.stopPropagation());
+    itLang.addEventListener("click", introTool(toggleLang, true));
+  }
+  if(itSfx){
+    itSfx.addEventListener("pointerdown", e => e.stopPropagation());
+    itSfx.addEventListener("click", introTool(() => SFX.toggle(), false));  // toggle 内部已播 ui
+  }
+  /* 开始界面左下角：重播片头 */
+  const replayBtn = $("replayIntroBtn");
+  if(replayBtn){
+    replayBtn.addEventListener("pointerdown", e => e.stopPropagation());
+    replayBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      SFX.play("ui");
+      window.__replayIntro && window.__replayIntro(true);
+    });
   }
   document.querySelectorAll("#cams button").forEach(b => b.onclick = () => setCam(b.dataset.cam));
   $("tipX").onclick = () => $("tipbar").style.display = "none";
@@ -5574,6 +5606,7 @@ function startGame(){
   const wb0 = $("watchBar"); if(wb0) wb0.classList.remove("on");
   if(S.title) S.title = titleFor(S.level);
   $("intro").style.display = "none";
+  const tools = $("introTools"); if(tools) tools.classList.add("hide");   // 进游戏后顶栏接管这三个按钮
   syncPlayBtn();
   sel = null; pendingFac = null; pendingSug = null;
   rebuildCity();
@@ -5794,8 +5827,8 @@ const AUDIO = {
   function waitFrames(n){ if(n <= 0) return Promise.resolve(); return new Promise(r => waiters.push({ t: frame + n, r: r })); }
   function waitSec(s){ return waitFrames(Math.round(s * FPS)); }
   function tick(now){
-    if(!alive) return;
-    requestAnimationFrame(tick);
+    requestAnimationFrame(tick);          // 时钟常驻；片头隐藏时空转，等重播直接复位即可
+    if(!alive){ lastT = now; return; }
     if(!lastT) lastT = now;
     let dt = now - lastT; lastT = now;
     if(dt > 200) dt = 200;
@@ -5816,7 +5849,9 @@ const AUDIO = {
   /* --- 跳过 --- */
   const SKIP = { skip: true };
   let skipped = false, running = false, introWatched = 0, cloneTask = null, ground = false;
-  function chk(){ if(skipped) throw SKIP; }
+  let runSeq = 0;   // 运行序号：重播作废旧链，避免旧链的 finish 把新片头又隐藏
+  let activeSeq = 0;
+  function chk(){ if(skipped || activeSeq !== runSeq) throw SKIP; }
 
   function bounceOut(sp, frameCount, start, end){
     let t = 0, left = frameCount;
@@ -5924,11 +5959,8 @@ const AUDIO = {
 
   function finish(){
     alive = false; running = false;
-    window.removeEventListener("resize", fitOp);
-    window.removeEventListener("keydown", onKey, true);
-    host.removeEventListener("pointerdown", onDown);
-    host.classList.add("done");
-    setTimeout(() => { if(host.parentNode) host.parentNode.removeChild(host); }, 560);
+    host.classList.add("done");          // 只隐藏，不 removeChild，保留 DOM 供重播
+    host.style.pointerEvents = "none";
   }
   function skipOp(){ skipped = true; }
   function onDown(){ if(!SFX.muted) primeAudio(); skipOp(); }
@@ -5936,14 +5968,22 @@ const AUDIO = {
   host.addEventListener("pointerdown", onDown);
   window.addEventListener("keydown", onKey, true);
 
-  /* 声音按钮在手势里开声时调用：若片头还在，就从第一帧重播有声版 */
-  window.__replayIntroSound = function(){
-    if(skipped || !host.parentNode || host.classList.contains("done")) return;  // 片头已结束
-    primeAudio();
+  /* 启动一次片头运行；只有最新一次运行的 finish 生效 */
+  function startRun(){
+    const mySeq = ++runSeq;
+    activeSeq = mySeq;   // 旧链的 chk 会因序号失配抛 SKIP 而终止
+    greenFlag().catch(e => { if(e !== SKIP && window.console) console.warn(e); })
+      .then(() => { if(mySeq === runSeq) finish(); });
+  }
+  /* 从头重播片头（片头阶段 + 开始界面都能调用）。sound=true 时在手势里顺带解锁音频 */
+  window.__replayIntro = function(sound){
+    if(sound && !SFX.muted) primeAudio();
     skipped = false; running = false; introWatched = 0; cloneTask = null; ground = false;
     alive = true; lastT = 0; acc = 0; frame = 0; waiters = [];
-    greenFlag().catch(e => { if(e !== SKIP && window.console) console.warn(e); }).then(finish);
+    host.classList.remove("done");
+    host.style.pointerEvents = "";
+    startRun();
   };
 
-  greenFlag().catch(e => { if(e !== SKIP && window.console) console.warn(e); }).then(finish);
+  startRun();
 })();
